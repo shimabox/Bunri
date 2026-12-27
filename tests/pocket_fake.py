@@ -5,6 +5,9 @@ It answers only what connecting and resetting the viewing password need:
 capabilities, `password/reset` and `auth/params`. Everything else is a 404
 with the error envelope a Pocket uses, which the status inspection reads as
 "nothing stored yet". Nothing here ever talks to a real Pocket.
+
+The setup routes and the rest of what installing a Pocket needs are added by
+setting `deployment` (see pocket_deploy_fakes.py). Without it nothing changes.
 """
 
 from __future__ import annotations
@@ -130,11 +133,17 @@ class FakePocket:
     salt: str = "c3RhcnRpbmctc2FsdC0wMQ"
     # Set to hold password/reset open until released (response timeouts).
     hold_reset: threading.Event | None = None
+    # A pocket_deploy_fakes.PocketDeployment that answers everything instead.
+    deployment: Any = None
+    # With `deployment`: this address keeps answering without workers.dev.
+    custom_domain: bool = False
 
     def recorded(self, method: str, path: str) -> list[Recorded]:
         return [item for item in self.requests if (item.method, item.path) == (method, path)]
 
     def _reply(self, request: Recorded) -> Reply:
+        if self.deployment is not None:
+            return self.deployment.reply(request, custom_domain=self.custom_domain)
         route = (request.method, request.path)
         if route == ("GET", "/api/v1/upload/capabilities"):
             return self.capabilities_reply or (200, {}, json.dumps(CAPABILITIES).encode())
