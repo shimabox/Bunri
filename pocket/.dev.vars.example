@@ -1,0 +1,4 @@
+# Required Worker secrets. Generate values with the README command; do not commit them.
+SETUP_TOKEN_HASH=
+PASSWORD_PEPPER=
+SESSION_HMAC_KEY=

@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bunri-pocket",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-29",
+  "preview_urls": false,
+  "secrets": {
+    "required": ["SETUP_TOKEN_HASH", "PASSWORD_PEPPER", "SESSION_HMAC_KEY"]
+  },
+  "r2_buckets": [
+    {
+      "binding": "POCKET_BUCKET",
+      "bucket_name": "bunri-pocket"
+    }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "ratelimits": [
+    {
+      "name": "LOGIN_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 20, "period": 10 }
+    }
+  ]
+}

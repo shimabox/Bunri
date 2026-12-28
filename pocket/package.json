@@ -1,0 +1,43 @@
+{
+  "name": "bunri-pocket",
+  "version": "0.7.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.20.0 <25"
+  },
+  "cloudflare": {
+    "bindings": {
+      "SETUP_TOKEN_HASH": {
+        "description": "生のセットアップトークンではありません。README の生成ワンライナーで作る、UTF-8 の `bunri-pocket/setup-token/v1\\0` と decode 済み token bytes を連結した値の SHA-256 verifier（padding なし base64url）を入力します。生トークンは Cloudflare に入力せず、利用者だけが保管します。"
+      },
+      "PASSWORD_PEPPER": {
+        "description": "README の生成ワンライナーで作る、独立した 32 random bytes の padding なし base64url 値です。セットアップトークンや `SESSION_HMAC_KEY` から派生させません。"
+      },
+      "SESSION_HMAC_KEY": {
+        "description": "README の生成ワンライナーで作る、独立した 32 random bytes の padding なし base64url 値です。セットアップトークンや `PASSWORD_PEPPER` から派生させません。"
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.pwa.json --noEmit",
+    "test": "vitest run",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "setup:auth": "tsx scripts/setup-auth.ts",
+    "seed:fixture": "tsx scripts/seed-fixture-auth.ts",
+    "smoke": "tsx scripts/smoke.ts",
+    "bundle:deploy": "tsx scripts/build-deploy-bundle.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.1.0",
+    "@cloudflare/workers-types": "5.20260828.1",
+    "@types/node": "24.10.4",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "tsx": "4.23.12",
+    "typescript": "7.0.2",
+    "vitest": "4.1.1",
+    "wrangler": "4.127.1"
+  }
+}

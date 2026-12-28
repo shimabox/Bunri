@@ -1,0 +1,273 @@
+import { exports as workerExports } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import { encodeBase64Url, sha256Utf8 } from "../../src/auth/credentials";
+import { createSession } from "../../src/auth/session";
+import { AUTH_KEY, THROTTLE_KEY } from "../../src/protocol/keys";
+import { stableJson } from "../../src/protocol/stable-json";
+import { logoutAllSessions, rotateUploadToken } from "../../src/routes/security";
+import type { ObjectCondition, StoredObject } from "../../src/storage/object-store";
+import { authObject, derivedKey, fixtureEnv, loginCookie, seedAuth, uploadToken } from "../helpers/worker-fixture";
+import { MemoryObjectStore } from "../helpers/memory-object-store";
+import libraryDocument from "../../fixtures/protocol-v1/valid/library-v1.json";
+
+const worker = (workerExports as unknown as { default: { fetch(request: Request): Promise<Response> } }).default;
+const origin = "https://example.test";
+const allowedEnv = { ...fixtureEnv, LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } };
+
+describe("security operations", () => {
+  beforeEach(seedAuth);
+
+  it("invalidates every existing cookie, clears the requester cookie, and permits a new login", async () => {
+    const first = await loginCookie(worker);
+    const second = await loginCookie(worker);
+    const response = await worker.fetch(new Request(`${origin}/api/v1/sessions`, { method: "DELETE", headers: { Origin: origin, Cookie: first } }));
+    expect(response.status).toBe(204);
+    expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    for (const cookie of [first, second]) {
+      const rejected = await worker.fetch(new Request(`${origin}/api/v1/session`, { method: "DELETE", headers: { Origin: origin, Cookie: cookie } }));
+      expect(rejected.status).toBe(401);
+    }
+    const fresh = await loginCookie(worker);
+    expect(await worker.fetch(new Request(`${origin}/api/v1/session`, { method: "DELETE", headers: { Origin: origin, Cookie: fresh } }))).toMatchObject({ status: 204 });
+  });
+
+  it("clears the cookie only for success and an invalid requester cookie", async () => {
+    const cookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    const originFailure = await worker.fetch(new Request(`${origin}/api/v1/sessions`, {
+      method: "DELETE",
+      headers: { Origin: "https://other.example", Cookie: cookie },
+    }));
+    expect(originFailure.status).toBe(403);
+    expect(originFailure.headers.get("Set-Cookie")).toBeNull();
+
+    const unauthenticated = await worker.fetch(new Request(`${origin}/api/v1/sessions`, {
+      method: "DELETE",
+      headers: { Origin: origin, Cookie: "bp_session=invalid" },
+    }));
+    expect(unauthenticated.status).toBe(401);
+    expect(unauthenticated.headers.get("Set-Cookie")).toContain("Max-Age=0");
+  });
+
+  it("requires cookie, same-origin Origin, and the password proof for token rotation", async () => {
+    const cookie = await loginCookie(worker);
+    expect((await rotateRequest(undefined, origin, derivedKey)).status).toBe(401);
+    expect((await rotateRequest(cookie, undefined, derivedKey)).status).toBe(403);
+    const wrong = await rotateRequest(cookie, origin, encodeBase64Url(new Uint8Array(32)));
+    expect(wrong.status).toBe(401);
+    expect(await wrong.json()).toMatchObject({ error: { code: "INVALID_CREDENTIALS" } });
+  });
+
+  it("applies the shared bounded JSON contract to token rotation", async () => {
+    const cookie = await loginCookie(worker);
+    const cases = [
+      [new Request(`${origin}/api/v1/upload-token/rotate`, { method: "POST", headers: { Origin: origin, Cookie: cookie, "Content-Type": "text/plain", "Content-Length": "2" }, body: "{}" }), 415, "UNSUPPORTED_MEDIA_TYPE"],
+      [new Request(`${origin}/api/v1/upload-token/rotate`, { method: "POST", headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" }, body: new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode("{}")); controller.close(); } }) }), 411, "LENGTH_REQUIRED"],
+      [new Request(`${origin}/api/v1/upload-token/rotate`, { method: "POST", headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json", "Content-Length": "4097" }, body: "{}" }), 413, "PAYLOAD_TOO_LARGE"],
+    ] as const;
+    for (const [request, status, code] of cases) {
+      const response = await worker.fetch(request);
+      expect(response.status).toBe(status);
+      expect(await response.json()).toMatchObject({ error: { code } });
+    }
+  });
+
+  it("shares the password throttle with login", async () => {
+    const cookie = await loginCookie(worker);
+    await rotateRequest(cookie, origin, encodeBase64Url(new Uint8Array(32)));
+    const body = JSON.stringify({ derived_key: derivedKey });
+    const login = await worker.fetch(new Request(`${origin}/api/v1/session`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", "Content-Length": String(body.length) },
+      body,
+    }));
+    expect(login.status).toBe(429);
+    expect(await login.json()).toMatchObject({ error: { code: "LOGIN_THROTTLED" } });
+    expect(login.headers.get("Retry-After")).toMatch(/^\d+$/);
+  });
+
+  it("rotates the verifier, preserves unrelated fields, and exposes the token only in the success response", async () => {
+    await fixtureEnv.POCKET_BUCKET.put(AUTH_KEY, stableJson({ ...authObject, future_field: { value: 7 } }));
+    await fixtureEnv.POCKET_BUCKET.delete("library.json");
+    const cookie = await loginCookie(worker);
+    const response = await rotateRequest(cookie, origin, derivedKey);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const result = await response.json() as { schema_version: number; upload_token: string };
+    expect(result.schema_version).toBe(1);
+    expect(result.upload_token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const stored = await fixtureEnv.POCKET_BUCKET.get(AUTH_KEY);
+    const auth = JSON.parse(await stored!.text());
+    expect(auth).toMatchObject({ future_field: { value: 7 }, session_generation: 1, password_mac: authObject.password_mac });
+    expect(auth.upload_token_hash.digest).toBe(encodeBase64Url(await sha256Utf8(result.upload_token)));
+    expect(JSON.stringify(auth)).not.toContain(result.upload_token);
+    expect((await uploadAuth(uploadToken)).status).toBe(401);
+    expect((await uploadAuth(result.upload_token)).status).toBe(200);
+    expect((await uploadLibrary(uploadToken)).status).toBe(401);
+    expect((await uploadLibrary(result.upload_token)).status).toBe(201);
+    expect((await deleteAuth(uploadToken)).status).toBe(401);
+    expect((await deleteAuth(result.upload_token)).status).toBe(204);
+  });
+
+  it("treats a lost logout response as completed when a later authenticated request is rejected", async () => {
+    const cookie = await loginCookie(worker);
+    await worker.fetch(new Request(`${origin}/api/v1/sessions`, { method: "DELETE", headers: { Origin: origin, Cookie: cookie } }));
+    const probe = await worker.fetch(new Request(`${origin}/api/v1/library`, { headers: { Cookie: cookie } }));
+    expect(probe.status).toBe(401);
+    expect(probe.headers.get("Set-Cookie")).toContain("Max-Age=0");
+  });
+
+  it("reserves one concurrent rotation and permits another after the successful reset", async () => {
+    const store = await memoryStore(ThrottleReadBarrierStore);
+    const cookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    const [left, right] = await Promise.all([
+      rotateUploadToken(proofRequest("/api/v1/upload-token/rotate", cookie), allowedEnv, store),
+      rotateUploadToken(proofRequest("/api/v1/upload-token/rotate", cookie), allowedEnv, store),
+    ]);
+    expect([left.status, right.status].sort()).toEqual([200, 429]);
+    const throttled = left.status === 429 ? left : right;
+    expect(await throttled.json()).toMatchObject({ error: { code: "LOGIN_THROTTLED" } });
+    expect(Number(throttled.headers.get("Retry-After"))).toBeGreaterThanOrEqual(1);
+
+    const retried = await rotateUploadToken(proofRequest("/api/v1/upload-token/rotate", cookie), allowedEnv, store);
+    expect(retried.status).toBe(200);
+  });
+
+  it("uses the documented methods and Allow headers", async () => {
+    const sessions = await worker.fetch(new Request(`${origin}/api/v1/sessions`, { method: "POST" }));
+    expect(sessions.status).toBe(405);
+    expect(sessions.headers.get("Allow")).toBe("DELETE");
+    const rotate = await worker.fetch(new Request(`${origin}/api/v1/upload-token/rotate`, { method: "DELETE" }));
+    expect(rotate.status).toBe(405);
+    expect(rotate.headers.get("Allow")).toBe("POST");
+  });
+
+  it("fails closed without changing a maximum session generation", async () => {
+    await fixtureEnv.POCKET_BUCKET.put(AUTH_KEY, stableJson({ ...authObject, session_generation: Number.MAX_SAFE_INTEGER }));
+    const cookie = await loginCookie(worker);
+    const response = await worker.fetch(new Request(`${origin}/api/v1/sessions`, { method: "DELETE", headers: { Origin: origin, Cookie: cookie } }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "AUTH_UNAVAILABLE" } });
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    const stored = await fixtureEnv.POCKET_BUCKET.get(AUTH_KEY);
+    expect(JSON.parse(await stored!.text()).session_generation).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
+  it("preserves the requester cookie when CAS retries are exhausted", async () => {
+    const store = await memoryStore();
+    const cookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    store.conflictKey = AUTH_KEY;
+    store.conflicts = 8;
+    const response = await logoutAllSessions(new Request(`${origin}/api/v1/sessions`, {
+      method: "DELETE",
+      headers: { Origin: origin, Cookie: cookie },
+    }), fixtureEnv, store);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "STORAGE_UNAVAILABLE" } });
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+  });
+
+  it("re-evaluates CAS conflicts without losing token updates or double-incrementing generation", async () => {
+    const tokenStore = await memoryStore();
+    const tokenCookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    tokenStore.conflictKey = AUTH_KEY;
+    tokenStore.conflicts = 1;
+    tokenStore.onConflict = async () => {
+      const current = JSON.parse(tokenStore.text(AUTH_KEY)!);
+      await tokenStore.put(AUTH_KEY, stableJson({ ...current, session_generation: 2, future_field: "kept" }));
+    };
+    const tokenResponse = await rotateUploadToken(proofRequest("/api/v1/upload-token/rotate", tokenCookie), allowedEnv, tokenStore);
+    expect(tokenResponse.status).toBe(200);
+    expect(JSON.parse(tokenStore.text(AUTH_KEY)!)).toMatchObject({ session_generation: 2, future_field: "kept" });
+    expect(JSON.parse(tokenStore.text(AUTH_KEY)!).upload_token_hash).not.toEqual(authObject.upload_token_hash);
+
+    const logoutStore = await memoryStore();
+    const logoutCookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    logoutStore.conflictKey = AUTH_KEY;
+    logoutStore.conflicts = 1;
+    logoutStore.onConflict = async () => {
+      const current = JSON.parse(logoutStore.text(AUTH_KEY)!);
+      await logoutStore.put(AUTH_KEY, stableJson({ ...current, session_generation: 2 }));
+    };
+    const logoutResponse = await logoutAllSessions(new Request(`${origin}/api/v1/sessions`, { method: "DELETE", headers: { Origin: origin, Cookie: logoutCookie } }), fixtureEnv, logoutStore);
+    expect(logoutResponse.status).toBe(204);
+    expect(logoutResponse.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect(JSON.parse(logoutStore.text(AUTH_KEY)!).session_generation).toBe(2);
+
+    const mixedStore = await memoryStore();
+    const mixedCookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    const competingDigest = encodeBase64Url(await sha256Utf8("competing-token"));
+    mixedStore.conflictKey = AUTH_KEY;
+    mixedStore.conflicts = 1;
+    mixedStore.onConflict = async () => {
+      const current = JSON.parse(mixedStore.text(AUTH_KEY)!);
+      await mixedStore.put(AUTH_KEY, stableJson({ ...current, upload_token_hash: { algorithm: "SHA-256", digest: competingDigest } }));
+    };
+    const mixedResponse = await logoutAllSessions(new Request(`${origin}/api/v1/sessions`, { method: "DELETE", headers: { Origin: origin, Cookie: mixedCookie } }), fixtureEnv, mixedStore);
+    expect(mixedResponse.status).toBe(204);
+    expect(JSON.parse(mixedStore.text(AUTH_KEY)!)).toMatchObject({ session_generation: 2, upload_token_hash: { digest: competingDigest } });
+  });
+});
+
+async function rotateRequest(cookie: string | undefined, requestOrigin: string | undefined, key: string): Promise<Response> {
+  const body = JSON.stringify({ derived_key: key });
+  const headers = new Headers({ "Content-Type": "application/json", "Content-Length": String(body.length) });
+  if (cookie !== undefined) headers.set("Cookie", cookie);
+  if (requestOrigin !== undefined) headers.set("Origin", requestOrigin);
+  return worker.fetch(new Request(`${origin}/api/v1/upload-token/rotate`, { method: "POST", headers, body }));
+}
+
+function proofRequest(path: string, cookie: string): Request {
+  const body = JSON.stringify({ derived_key: derivedKey });
+  return new Request(`${origin}${path}`, { method: "POST", headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json", "Content-Length": String(body.length) }, body });
+}
+
+async function uploadAuth(token: string): Promise<Response> {
+  return worker.fetch(new Request(`${origin}/api/v1/upload/capabilities`, { headers: { Authorization: `Bearer ${token}` } }));
+}
+
+async function deleteAuth(token: string): Promise<Response> {
+  return worker.fetch(new Request(`${origin}/api/v1/tracks/ffffffffffff`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  }));
+}
+
+async function uploadLibrary(token: string): Promise<Response> {
+  const body = JSON.stringify(libraryDocument);
+  return worker.fetch(new Request(`${origin}/api/v1/upload/library`, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      "Content-Length": String(new TextEncoder().encode(body).length),
+      "If-None-Match": "*",
+    },
+    body,
+  }));
+}
+
+async function memoryStore<T extends MemoryObjectStore = MemoryObjectStore>(Store: new () => T = MemoryObjectStore as new () => T): Promise<T> {
+  const store = new Store();
+  await store.put(AUTH_KEY, stableJson(authObject));
+  await store.put(THROTTLE_KEY, stableJson({ failures: 0, not_before: null, updated_at: new Date().toISOString(), version: 1 }));
+  return store;
+}
+
+class ThrottleReadBarrierStore extends MemoryObjectStore {
+  private throttleReads = 0;
+  private release: (() => void) | undefined;
+  private readonly released = new Promise<void>((resolve) => { this.release = resolve; });
+
+  override async get(
+    key: string,
+    options: { range?: { offset: number; length: number }; onlyIf?: ObjectCondition } = {},
+  ): Promise<StoredObject | null | { preconditionFailed: true }> {
+    const result = await super.get(key, options);
+    if (key === THROTTLE_KEY && this.throttleReads < 2) {
+      this.throttleReads += 1;
+      if (this.throttleReads === 2) this.release?.();
+      await this.released;
+    }
+    return result;
+  }
+}
