@@ -5,7 +5,48 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  # Decides whether the `pocket` job has anything to check. This is a job, not
+  # a `paths:` filter on the workflow, because a required check that never
+  # starts stays pending, while one that is skipped by its `if` counts as passed.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      pocket: ${{ steps.decide.outputs.pocket }}
+      base: ${{ steps.decide.outputs.base }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The commit to compare with is the tip of the target branch for a pull
+      # request (the first parent of the merge commit checked out here) and
+      # the previous tip for a push. Without one, everything is checked.
+      - name: Decide what to check
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          POCKET_PATHS: >-
+            pocket/
+            src/bunri/pocket/bundle/
+            src/bunri/pocket/deploy/npm/
+            .github/workflows/
+            scripts/check_pocket_bundle_version.py
+            .gitattributes
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then base=$(git rev-parse HEAD^1); else base=$BEFORE; fi
+          git cat-file -e "${base}^{commit}" 2>/dev/null || base=""
+          if [ -z "$base" ] || ! git diff --quiet "$base" HEAD -- $POCKET_PATHS; then pocket=true; else pocket=false; fi
+          [ -n "$base" ] || base=$(git rev-parse --verify --quiet HEAD^1) || base=""
+          echo "pocket=$pocket" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "pocket=$pocket base=$base"
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -46,3 +87,49 @@ jobs:
 
       - name: Run tests
         run: uv run pytest -q -n auto
+
+  # Bunri Pocket itself (pocket/). It gets no Cloudflare credentials: wrangler
+  # only bundles, runs dry-runs and serves the tests locally.
+  pocket:
+    needs: changes
+    if: needs.changes.outputs.pocket == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pocket
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: pocket/.node-version
+          cache: npm
+          cache-dependency-path: pocket/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test
+
+      # Builds the deploy bundle from this checkout and applies every check to
+      # it. The hash lets a build made elsewhere be compared with this one.
+      - name: Build and check the deploy bundle
+        run: |
+          npm run bundle:deploy -- --out "$RUNNER_TEMP/deploy-bundle"
+          # Not piped into anything: the default shell has no pipefail, so a
+          # failing sha256sum would go unnoticed.
+          sha256=$(sha256sum "$RUNNER_TEMP"/deploy-bundle/bunri-pocket-deploy-v*/manifest.json)
+          echo "manifest.json of the deploy bundle, SHA-256: \`${sha256%% *}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check that a changed bundle has a higher version
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: python3 ../scripts/check_pocket_bundle_version.py --base "$BASE"

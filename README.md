@@ -204,7 +204,7 @@ bunri player --all -o out     # 出力先の全パッケージ
 
 ## Bunri Pocket へ同期する
 
-利用者自身の Bunri Pocket に接続し、生成済みパッケージの MP3 を明示的に同期できます。
+利用者自身の Bunri Pocket に接続し、生成済みパッケージの MP3 を明示的に同期できます。Bunri Pocket は、スマートフォンのブラウザーで練習音源を聴くための、利用者自身の Cloudflare アカウントで動かすアプリです。本体はこのリポジトリの `pocket/` にあり、使い方は [pocket/README.md](pocket/README.md) にまとめています。
 
 ```bash
 bunri pocket connect https://your-pocket.example -o out
@@ -345,6 +345,16 @@ Bunri が作るもの(仮想環境 `.venv`・モデル `models/`・出力 `out/`
 5. `make setup` が新たに導入した uv / ffmpeg、および uv が導入した Python 本体やキャッシュはシステム側に残ります。これらはほかのプロジェクトと共有され得るので、不要と判断できる場合のみ各ツールの手順で削除してください:
    - ffmpeg: Homebrew で入れた場合は `brew uninstall ffmpeg`
    - uv: [公式のアンインストール手順](https://docs.astral.sh/uv/getting-started/installation/#uninstallation)を参照(公式インストーラ版はバイナリとキャッシュを手動で削除する方式)
+
+## 開発者向け
+
+```bash
+make test          # Bunri のテスト
+make pocket-dev    # Bunri Pocket を手元で起動(http://127.0.0.1:8787/ Cloudflare へのログインは不要)
+make pocket-test   # Bunri Pocket の型検査とテスト
+```
+
+`make pocket-…` には Node.js 24.20.0 が必要です。Bunri だけを使う・開発する場合、Node.js は要りません。Bunri Pocket の開発については [pocket/README.md](pocket/README.md) の「開発者向け」を参照してください。
 
 ## ライセンス
 

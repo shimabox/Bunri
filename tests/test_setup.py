@@ -13,9 +13,12 @@ from pathlib import Path
 
 import pytest
 
+from checkout_only import skip_module_without
+
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SETUP_SCRIPT = _REPO_ROOT / "setup.sh"
+skip_module_without(_SETUP_SCRIPT)
 _POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="setup.sh targets macOS/Linux")
 
 

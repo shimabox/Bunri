@@ -459,14 +459,7 @@ def test_status_before_an_installation_creates_nothing(world):
 
 def ship(world, monkeypatch, version):
     """Make that version the one this Bunri ships."""
-    directory = world.new_bundle(version)
-    record = world.root / "bundle-source.json"
-    bundle = bundle_module.verify_bundle(
-        directory, wrangler_version="4.127.1", node_minimum="22.0.0", manifest_sha256=None
-    )
-    record.write_bytes(bundle_module.source_record(bundle))
-    monkeypatch.setattr(bundle_module, "BUNDLE_DIR", directory)
-    monkeypatch.setattr(bundle_module, "BUNDLE_SOURCE", record)
+    monkeypatch.setattr(bundle_module, "BUNDLE_DIR", world.new_bundle(version))
 
 
 def test_status_of_a_finished_installation(installed, monkeypatch):

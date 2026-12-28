@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "encoding": "UTF-8 strings; base64url without padding",
+  "fixture_environment": {
+    "production_use": false,
+    "upload_token": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+    "upload_token_hash": "9F3IKnUj0Ul0zqBQ4wKOi_BqjuhVqdYwNOu0-57MIwU",
+    "session_hmac_key": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8"
+  },
+  "vectors": [
+    {
+      "name": "ascii-password-sequential-bytes",
+      "password": "bunri-pocket-test-passphrase",
+      "salt": "AAECAwQFBgcICQoLDA0ODw",
+      "iterations": 600000,
+      "dk_len": 32,
+      "derived_key": "amWJtD1HdCn6v6NI81RE6WC_ysbPDCbdF5mMBCbC-Ts",
+      "pepper": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+      "password_mac": "P9riTKMqvxIl42oLN2W3GWHSwm_wpNI5R9uMEVDF6TQ"
+    },
+    {
+      "name": "ascii-password-reset-new-salt",
+      "password": "bunri-pocket-reset-passphrase",
+      "salt": "EBESExQVFhcYGRobHB0eHw",
+      "iterations": 600000,
+      "dk_len": 32,
+      "derived_key": "ZDdrEqwT6KETy2izxW2uK25FVChkKDdx38yVDdttiOI",
+      "pepper": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+      "password_mac": "upRQZsuie0xA5spVnipUu2Isb1T2_KPlnekEScOwrCk"
+    }
+  ]
+}

@@ -641,7 +641,6 @@ def make_bundle(
     manifest = {
         "schema_version": 1,
         "app": {"name": "bunri-pocket", "version": version},
-        "source": {"tag": "v" + version, "commit": "a" * 40},
         "wrangler": {"version": WRANGLER_VERSION},
         "node": {"minimum": NODE_MINIMUM},
         "entry": "index.js",
@@ -797,6 +796,8 @@ class World:
         command = [sys.executable, str(Path(__file__).with_name("pocket_deploy_launcher.py")), "pocket", *arguments, "-o", str(self.out)]
         if arguments[0] in ("deploy", "update") and bundle is not False:
             command += ["--bundle", str(bundle or self.bundle)]
+        if bundle is False:
+            launcher["shipped_bundle"] = self.root / "no-bundle"
         environment = {**self.environment(), **{name.upper(): str(value) for name, value in launcher.items()}}
         return Terminal(command, environment, keyboard=keyboard)
 

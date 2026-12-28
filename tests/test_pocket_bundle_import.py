@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
-import io
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tarfile
 from pathlib import Path
 
 import pytest
@@ -18,9 +16,11 @@ import pytest
 from bunri.pocket.deploy import bundle as bundle_module
 from bunri.pocket.deploy.bundle import BundleError, check_parent_configs, load_bundled, make_work_copy, verify_bundle
 from bunri.pocket.deploy.messages import DeployError
+from bunri.pocket.deploy.tools import NPM_DIR, locked_wrangler_version
 from pocket_deploy_fakes import ALL_SECRET_NAMES, NODE_MINIMUM, WRANGLER_VERSION, config_document, make_bundle
 
-SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "import_pocket_bundle.py"
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts" / "import_pocket_bundle.py"
 
 
 def verify(root, sha256):
@@ -153,8 +153,7 @@ BROKEN = {
     "nested parent path": _path("public/../../outside.js"),
     "absolute path": _path("/etc/hosts"),
     "path outside the known places": _path("node_modules/x.js"),
-    "no tag": _manifest(("source", "tag"), None),
-    "tag of another version": _manifest(("source", "tag"), "v9.9.9"),
+    "unknown entry": _manifest(("source",), {"tag": "v0.5.1", "commit": "a" * 40}),
     "wrangler version": _manifest(("wrangler", "version"), "4.0.0"),
     "node minimum": _manifest(("node", "minimum"), "18.0.0"),
     "schema version": _manifest(("schema_version",), 2),
@@ -225,7 +224,7 @@ UNLISTED = {
 def test_a_sound_bundle_is_accepted(tmp_path):
     sha256 = make_bundle(tmp_path / "bundle")
     bundle = verify(tmp_path / "bundle", sha256)
-    assert (bundle.app_version, bundle.tag, bundle.wrangler_version) == ("0.5.1", "v0.5.1", WRANGLER_VERSION)
+    assert (bundle.app_version, bundle.wrangler_version) == ("0.5.1", WRANGLER_VERSION)
     assert bundle.manifest_sha256 == sha256 and len(bundle.files) == 5
 
 
@@ -409,44 +408,37 @@ def contents(directory):
     return {path.relative_to(directory).as_posix(): path.read_bytes() for path in directory.rglob("*") if path.is_file()}
 
 
-def archive(root, path, *, extra=None):
-    with tarfile.open(path, "w:gz") as tar:
-        tar.add(root, arcname="bunri-pocket-deploy-v0.5.1")
-        if extra is not None:
-            tar.addfile(extra, io.BytesIO(b"x" * extra.size))
-    return path
-
-
-@pytest.mark.parametrize("packed", [False, True])
-def test_the_script_imports_and_then_checks(repository, tmp_path, packed):
+def test_the_script_imports_and_then_checks(repository, tmp_path):
     root = tmp_path / "bundle"
     sha256 = make_bundle(root)
-    source = archive(root, tmp_path / "bundle.tar.gz") if packed else root
-    done = run(repository, source, "--manifest-sha256", sha256)
+    done = run(repository, root)
     assert done.returncode == 0, done.stderr
+    assert "0.5.1" in done.stdout and sha256 in done.stdout
     target = pocket_dir(repository)
     assert contents(target / "bundle") == contents(root)
-    record = json.loads((target / "bundle-source.json").read_text())
-    assert record == {"schema_version": 1, "tag": "v0.5.1", "commit": "a" * 40, "manifest_sha256": sha256}
-    assert sorted(path.name for path in target.iterdir()) == ["bundle", "bundle-source.json"]
+    assert [path.name for path in target.iterdir()] == ["bundle"]
     loaded = load_bundled(
-        wrangler_version=WRANGLER_VERSION, node_minimum=NODE_MINIMUM, bundle_dir=target / "bundle",
-        source=target / "bundle-source.json",
+        wrangler_version=WRANGLER_VERSION, node_minimum=NODE_MINIMUM, bundle_dir=target / "bundle"
     )
-    assert loaded.app_version == "0.5.1"
+    assert (loaded.app_version, loaded.manifest_sha256) == ("0.5.1", sha256)
 
     assert run(repository, "--check").returncode == 0
     (target / "bundle" / "index.js").write_text("changed")
     assert run(repository, "--check").returncode == 1
 
 
+def imported(repository, root, version="0.5.1"):
+    """Make a bundle and import it."""
+    make_bundle(root, version)
+    done = run(repository, root)
+    assert done.returncode == 0, done.stderr
+
+
 def test_an_import_replaces_the_previous_bundle_as_a_whole(repository, tmp_path):
-    old, new = tmp_path / "old", tmp_path / "new"
-    assert run(repository, old, "--manifest-sha256", make_bundle(old)).returncode == 0
+    imported(repository, tmp_path / "old")
     (pocket_dir(repository) / "bundle" / "public" / "leftover.js").write_text("")
-    assert run(repository, new, "--manifest-sha256", make_bundle(new, "0.6.0")).returncode == 0
-    assert contents(pocket_dir(repository) / "bundle") == contents(new)
-    assert json.loads((pocket_dir(repository) / "bundle-source.json").read_text())["tag"] == "v0.6.0"
+    imported(repository, tmp_path / "new", "0.6.0")
+    assert contents(pocket_dir(repository) / "bundle") == contents(tmp_path / "new")
 
 
 # What the script says about a bundle that is wrong in one respect only.
@@ -461,16 +453,18 @@ REFUSED_FOR = {
 @pytest.mark.parametrize(
     "name",
     [
-        "manifest hash", "file hash", "recorded size, one more", "recorded size, one less", "another default name",
-        "extra file", "no assets", "symlinked file", "parent path", "no tag", "wrangler version", "node minimum", "config: vars", "config: rate limit period", "config: routing rules, none", "config: routing rules, no slash",
+        "file hash", "recorded size, one more", "recorded size, one less", "another default name",
+        "extra file", "no assets", "symlinked file", "parent path", "unknown entry", "wrangler version", "node minimum",
+        "config: vars", "config: rate limit period", "config: routing rules, none", "config: routing rules, no slash",
         "config: routing rules, only negative",
     ],
 )
 def test_a_refused_import_changes_nothing(repository, tmp_path, name):
-    good, bad = tmp_path / "good", tmp_path / "bad" / "bundle"
-    assert run(repository, good, "--manifest-sha256", make_bundle(good)).returncode == 0
+    bad = tmp_path / "bad" / "bundle"
+    imported(repository, tmp_path / "good")
     before = contents(pocket_dir(repository))
-    done = run(repository, bad, "--manifest-sha256", BROKEN[name](bad))
+    BROKEN[name](bad)
+    done = run(repository, bad)
     assert done.returncode == 1 and "一式を確認できません" in done.stderr
     assert REFUSED_FOR.get(name, "") in done.stderr
     assert contents(pocket_dir(repository)) == before
@@ -480,7 +474,8 @@ def test_a_refused_import_changes_nothing(repository, tmp_path, name):
 def test_the_script_refuses_a_setting_that_is_not_listed(repository, tmp_path, name):
     changes, shown = UNLISTED[name]
     root = tmp_path / "bundle"
-    done = run(repository, root, "--manifest-sha256", _config(**changes)(root))
+    _config(**changes)(root)
+    done = run(repository, root)
     assert done.returncode == 1 and f"使えない項目があります({shown})" in done.stderr
     assert list(pocket_dir(repository).iterdir()) == []
 
@@ -491,7 +486,7 @@ def interrupted_import(repository, monkeypatch, step, error, *arguments):
     spec = importlib.util.spec_from_file_location("import_pocket_bundle_under_test", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    rename, replace, stopped = os.rename, os.replace, []
+    rename, stopped = os.rename, []
 
     def stop(when, matches):
         if step == when and matches and not stopped:
@@ -499,19 +494,14 @@ def interrupted_import(repository, monkeypatch, step, error, *arguments):
             raise error
 
     def renaming(source, destination):
+        stop("before the new files", Path(destination) == target / "bundle")
         rename(source, destination)
         stop("old files moved away", Path(source) == target / "bundle")
         stop("new files moved in", Path(destination) == target / "bundle")
 
-    def replacing(source, destination):
-        stop("before the record", Path(destination) == target / "bundle-source.json")
-        replace(source, destination)
-        stop("after the record", Path(destination) == target / "bundle-source.json")
-
     with monkeypatch.context() as patch:
         patch.setattr(sys, "argv", [str(script), *map(str, arguments)])
         patch.setattr(os, "rename", renaming)
-        patch.setattr(os, "replace", replacing)
         if isinstance(error, OSError):
             assert module.main() == 1
         else:
@@ -524,55 +514,61 @@ ERRORS = pytest.mark.parametrize("error", [OSError("disk full"), KeyboardInterru
 
 
 @ERRORS
-@pytest.mark.parametrize("step", ["old files moved away", "new files moved in", "before the record"])
+@pytest.mark.parametrize("step", ["old files moved away", "before the new files"])
 def test_an_interrupted_import_brings_the_previous_bundle_back(repository, tmp_path, monkeypatch, step, error):
-    old, new = tmp_path / "old", tmp_path / "new"
-    assert run(repository, old, "--manifest-sha256", make_bundle(old)).returncode == 0
+    new = tmp_path / "new"
+    imported(repository, tmp_path / "old")
     before = contents(pocket_dir(repository))
-    interrupted_import(repository, monkeypatch, step, error, new, "--manifest-sha256", make_bundle(new, "0.6.0"))
+    make_bundle(new, "0.6.0")
+    interrupted_import(repository, monkeypatch, step, error, new)
     assert contents(pocket_dir(repository)) == before
-    assert sorted(path.name for path in pocket_dir(repository).iterdir()) == ["bundle", "bundle-source.json"]
+    assert [path.name for path in pocket_dir(repository).iterdir()] == ["bundle"]
     assert run(repository, "--check").returncode == 0
 
 
 @ERRORS
-@pytest.mark.parametrize("step", ["new files moved in", "before the record"])
-def test_an_interrupted_first_import_leaves_nothing(repository, tmp_path, monkeypatch, step, error):
+def test_an_interrupted_first_import_leaves_nothing(repository, tmp_path, monkeypatch, error):
     root = tmp_path / "bundle"
-    interrupted_import(repository, monkeypatch, step, error, root, "--manifest-sha256", make_bundle(root))
+    make_bundle(root)
+    interrupted_import(repository, monkeypatch, "before the new files", error, root)
     assert list(pocket_dir(repository).iterdir()) == []
 
 
-def test_ctrl_c_after_the_last_step_keeps_the_new_bundle(repository, tmp_path, monkeypatch):
-    old, new = tmp_path / "old", tmp_path / "new"
-    assert run(repository, old, "--manifest-sha256", make_bundle(old)).returncode == 0
-    sha256 = make_bundle(new, "0.6.0")
-    interrupted_import(repository, monkeypatch, "after the record", KeyboardInterrupt(), new, "--manifest-sha256", sha256)
+@pytest.mark.parametrize("first", [True, False])
+def test_ctrl_c_after_the_last_step_keeps_the_new_bundle(repository, tmp_path, monkeypatch, first):
+    new = tmp_path / "new"
+    if not first:
+        imported(repository, tmp_path / "old")
+    make_bundle(new, "0.6.0")
+    interrupted_import(repository, monkeypatch, "new files moved in", KeyboardInterrupt(), new)
     assert contents(pocket_dir(repository) / "bundle") == contents(new)
-    assert sorted(path.name for path in pocket_dir(repository).iterdir()) == ["bundle", "bundle-source.json"]
+    assert [path.name for path in pocket_dir(repository).iterdir()] == ["bundle"]
     assert run(repository, "--check").returncode == 0
 
 
-@pytest.mark.parametrize("kind", ["parent", "absolute", "symlink", "second top"])
-def test_an_archive_with_unexpected_members_is_refused(repository, tmp_path, kind):
-    root = tmp_path / "bundle"
-    sha256 = make_bundle(root)
-    names = {"parent": "../escaped", "absolute": "/escaped", "symlink": "bunri-pocket-deploy-v0.5.1/link", "second top": "other/file"}
-    member = tarfile.TarInfo(names[kind])
-    if kind == "symlink":
-        member.type, member.linkname = tarfile.SYMTYPE, "/etc/hosts"
-    else:
-        member.size = 1
-    done = run(repository, archive(root, tmp_path / "bundle.tar.gz", extra=member), "--manifest-sha256", sha256)
-    assert done.returncode == 1
-    assert list(pocket_dir(repository).iterdir()) == []
-    assert not (tmp_path / "escaped").exists()
-
-
-@pytest.mark.parametrize("arguments", [[], ["x"], ["--check", "x"], ["x", "--manifest-sha256", "short"]])
+@pytest.mark.parametrize("arguments", [[], ["--check", "x"], ["x", "y"], ["x", "--force"]])
 def test_unusable_arguments(repository, arguments):
     assert run(repository, *arguments).returncode == 2
 
 
+@pytest.mark.parametrize("kind", ["missing", "a file"])
+def test_only_a_directory_can_be_imported(repository, tmp_path, kind):
+    source = tmp_path / "bundle.tar.gz"
+    if kind == "a file":
+        source.write_bytes(b"x")
+    done = run(repository, source)
+    assert done.returncode == 1 and "ディレクトリがありません" in done.stderr
+    assert list(pocket_dir(repository).iterdir()) == []
+
+
 def test_check_without_a_bundle_fails(repository):
     assert run(repository, "--check").returncode == 1
+
+
+# -- the two places that name a wrangler version ------------------------------------
+
+
+def test_the_pocket_is_built_with_the_wrangler_a_deploy_uses():
+    built_with = json.loads((ROOT / "pocket" / "package.json").read_text(encoding="utf-8"))["devDependencies"]["wrangler"]
+    locked = json.loads((NPM_DIR / "package-lock.json").read_text(encoding="utf-8"))
+    assert built_with == locked["packages"]["node_modules/wrangler"]["version"] == locked_wrangler_version()

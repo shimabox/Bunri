@@ -22,11 +22,9 @@ from bunri.pocket.deploy.messages import DeployError, plain
 
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
 BUNDLE_DIR = PACKAGE_DIR / "bundle"
-BUNDLE_SOURCE = PACKAGE_DIR / "bundle-source.json"
 
 MANIFEST_NAME = "manifest.json"
 SCHEMA_VERSION = 1
-SOURCE_SCHEMA_VERSION = 1
 # Far above what a Pocket needs; keeps a wrong file from being copied around.
 MAX_TOTAL_BYTES = 32 * 1024 * 1024
 MAX_FILES = 2000
@@ -72,8 +70,6 @@ class BundleFile:
 class Bundle:
     root: Path
     app_version: str
-    tag: str
-    commit: str
     wrangler_version: str
     node_minimum: str
     worker_name: str
@@ -166,23 +162,18 @@ def _parse_manifest(root: Path, raw: bytes, wrangler_version: str, node_minimum:
     if not _is_int(manifest.get("schema_version")) or manifest["schema_version"] != SCHEMA_VERSION:
         raise BundleError("manifest の schema_version に対応していません")
     expected = {
-        "schema_version", "app", "source", "wrangler", "node", "entry", "config",
+        "schema_version", "app", "wrangler", "node", "entry", "config",
         "assets_dir", "resources", "secrets", "bundled_packages", "files",
     }
     if set(manifest) != expected:
         raise BundleError("manifest の項目が違います")
     app = _section(manifest, "app", {"name", "version"})
-    source = _section(manifest, "source", {"tag", "commit"})
     wrangler = _section(manifest, "wrangler", {"version"})
     node = _section(manifest, "node", {"minimum"})
     resources = _section(manifest, "resources", {"worker_name", "bucket_name", "bucket_binding"})
 
     _require(app["name"] == APP_NAME, "app.name")
     _require(is_version(app["version"]), "app.version")
-    if source["tag"] is None:
-        raise BundleError("タグの検査を外して作られた一式です(source.tag がありません)")
-    _require(source["tag"] == "v" + app["version"], "source.tag")
-    _require(isinstance(source["commit"], str) and re.fullmatch(r"[0-9a-f]{40}", source["commit"]) is not None, "source.commit")
     _require(is_version(wrangler["version"]), "wrangler.version")
     if wrangler["version"] != wrangler_version:
         raise BundleError("wrangler の版が、Bunri の lockfile の版と違います")
@@ -210,8 +201,6 @@ def _parse_manifest(root: Path, raw: bytes, wrangler_version: str, node_minimum:
     return Bundle(
         root=root,
         app_version=app["version"],
-        tag=source["tag"],
-        commit=source["commit"],
         wrangler_version=wrangler["version"],
         node_minimum=node["minimum"],
         worker_name=resources["worker_name"],
@@ -378,35 +367,10 @@ def verify_bundle(root: Path, *, wrangler_version: str, node_minimum: str, manif
     return bundle
 
 
-def source_record(bundle: Bundle) -> bytes:
-    document = {
-        "schema_version": SOURCE_SCHEMA_VERSION,
-        "tag": bundle.tag,
-        "commit": bundle.commit,
-        "manifest_sha256": bundle.manifest_sha256,
-    }
-    return (json.dumps(document, indent=2) + "\n").encode("ascii")
-
-
-def load_bundled(
-    *, wrangler_version: str, node_minimum: str, bundle_dir: Path | None = None, source: Path | None = None
-) -> Bundle:
-    """Check the set shipped with this Bunri against its import record."""
+def load_bundled(*, wrangler_version: str, node_minimum: str, bundle_dir: Path | None = None) -> Bundle:
+    """Check the set shipped with this Bunri."""
     root = BUNDLE_DIR if bundle_dir is None else bundle_dir
-    record_path = BUNDLE_SOURCE if source is None else source
-    try:
-        record = _parse_json(record_path.read_bytes(), record_path.name)
-    except OSError:
-        raise BundleError("取り込みの記録を読み取れません") from None
-    if set(record) != {"schema_version", "tag", "commit", "manifest_sha256"} or record["schema_version"] != SOURCE_SCHEMA_VERSION:
-        raise BundleError("取り込みの記録の形が違います")
-    expected = record["manifest_sha256"]
-    if not isinstance(expected, str) or _SHA256.fullmatch(expected) is None:
-        raise BundleError("取り込みの記録の形が違います")
-    bundle = verify_bundle(root, wrangler_version=wrangler_version, node_minimum=node_minimum, manifest_sha256=expected)
-    if (record["tag"], record["commit"]) != (bundle.tag, bundle.commit):
-        raise BundleError("取り込みの記録と manifest が一致しません")
-    return bundle
+    return verify_bundle(root, wrangler_version=wrangler_version, node_minimum=node_minimum, manifest_sha256=None)
 
 
 def has_bundled() -> bool:

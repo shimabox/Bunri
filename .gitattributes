@@ -1,0 +1,4 @@
+# The deploy bundle is compared byte for byte with a build made from pocket/,
+# so Git must not convert line endings in either of them.
+/pocket/** -text
+/src/bunri/pocket/bundle/** -text

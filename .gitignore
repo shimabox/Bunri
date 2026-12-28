@@ -16,3 +16,17 @@ OSS_RELEASE_CHECKLIST.local.md
 
 # Hypothesis's example database (local cache of failing cases).
 .hypothesis/
+
+# Local secrets and state of the Bunri Pocket development tools, wherever
+# they are run (pocket/.gitignore repeats what concerns only that directory).
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+node_modules/
+.wrangler/
+
+# The built deploy bundle is not committed yet; `make pocket-bundle` can put
+# one here to try it out.
+/src/bunri/pocket/bundle/

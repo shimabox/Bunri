@@ -81,6 +81,10 @@ Bunri が内部で使っている **diffq** は、非商用に限って利用で
 
 ライセンスは、各パッケージの `package.json` と `package-lock.json` の記載から確認しました(確認日: 2026-12-27)。手元の環境に導入されない OS 用のパッケージは、`package-lock.json` の記載だけで確認しています。上記以外の依存は `package-lock.json` を参照してください。
 
+### Bunri Pocket 本体の開発に使うソフト
+
+Bunri Pocket 本体(`pocket/`)の開発とテストに使うソフトの名前とバージョンは、`pocket/package-lock.json` に記録しています。`pocket/` で `npm ci` を実行したとき(`make pocket-dev` などを含む)だけ npm の registry から取得します。Bunri には同梱しません。Bunri だけを使う場合は取得しません。
+
 ### 外部ツール
 
 | ツール | ライセンス | 備考 |
