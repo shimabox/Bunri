@@ -1,0 +1,9 @@
+{
+  "name": "bunri-pocket-deploy-tools",
+  "version": "1.0.0",
+  "description": "The pinned wrangler that Bunri runs to set up and update Bunri Pocket",
+  "private": true,
+  "dependencies": {
+    "wrangler": "4.127.1"
+  }
+}

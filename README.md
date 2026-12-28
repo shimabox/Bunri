@@ -220,7 +220,7 @@ bunri pocket reset-password -o out
 
 `connect` は upload token を端末で入力します(入力は表示されません)。パイプなどの標準入力からは渡せず、端末でない場所から実行すると何も読まずに終了します。Web UI のヘッダーからも同じ設定で接続できます。
 
-`sync` の曲名は表示名の検索語ではなく、`out/` 直下の directory 名です。音源ポケットの manifest では入力ファイルの SHA-1 を曲の識別子に使いますが、送信する MP3 は入力ファイルのタグを引き継がず、曲名だけを title に書きます。`--no-original` は今回 original MP3 を新しく送らない指定であり、Pocket にある original を削除しません。Web UI のアップロードは常に original MP3 を含みます。upload token は `out/.pocket/config.json` に平文で保存され、接続先ごとに `-o` で分かれます。Pocket の https 接続は環境変数 `https_proxy` と `no_proxy` に従います。http 接続は loopback に限定して常に直接接続し、`http_proxy` は使いません。接続情報を消すには対象の `out/.pocket` を削除してください。Web UI の「音源ポケットの設定」の「接続を解除」でも解除できます。
+`sync` の曲名は表示名の検索語ではなく、`out/` 直下の directory 名です。音源ポケットの manifest では入力ファイルの SHA-1 を曲の識別子に使いますが、送信する MP3 は入力ファイルのタグを引き継がず、曲名だけを title に書きます。`--no-original` は今回 original MP3 を新しく送らない指定であり、Pocket にある original を削除しません。Web UI のアップロードは常に original MP3 を含みます。upload token は `out/.pocket/config.json` に平文で保存され、接続先ごとに `-o` で分かれます。Pocket の https 接続は環境変数 `https_proxy` と `no_proxy` に従います。http 接続は loopback に限定して常に直接接続し、`http_proxy` は使いません。接続情報を消すには対象の `out/.pocket/config.json` を削除してください。Web UI の「音源ポケットの設定」の「接続を解除」でも解除できます。
 
 同期で送るのは、original(`--no-original` で除外可)、`<target>.mp3`、`<target>.backing.mp3` と、L/R がある曲では `<target>.left.mp3` / `<target>.right.mp3` です。L/R に分かれていない曲は、「分かれていない」という判定だけを送ります。L のみ / R のみを送れるのは、音源ポケット(Bunri Pocket)0.3.0 以降に接続しているときだけです。それより前の音源ポケットには従来どおりの 3 ファイルだけを送り、同期の最後に「この音源ポケットは L のみ / R のみに未対応です。音源ポケットを更新して再同期すると送られます」と表示します。身元ファイルに L/R ありと記録されているのに L/R の mp3 が無い曲は同期せず、`bunri lr-split '曲名' --force -o out` での作り直しを案内します。
 

@@ -90,12 +90,36 @@ def validate_capabilities(value: object) -> None:
 def _path(out_dir: Path) -> Path: return out_dir / ".pocket" / "config.json"
 
 
+# Both live beside config.json. The record is written when Bunri installs a
+# Pocket itself; the empty mark says that a connection was saved after that,
+# so songs may have been uploaded.
+DEPLOY_STATE_FILE = "deploy-state.json"
+CONNECTION_SAVED_MARK = "deploy-connection-saved"
+
+
+def _mark_connection_saved(directory: Path) -> None:
+    """Leave the mark for an installed Pocket; other outputs get no file.
+
+    Raises OSError when the mark cannot be made, so that no connection is
+    saved without it. Disconnecting does not remove it.
+    """
+    if not os.path.lexists(directory / DEPLOY_STATE_FILE): return
+    # Without O_NONBLOCK, opening a FIFO of that name would wait for a reader.
+    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(directory / CONNECTION_SAVED_MARK, flags, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode): raise OSError("the mark is not a regular file")
+        os.fsync(fd)
+    finally: os.close(fd)
+
+
 def save_config(out_dir: Path, config: PocketConfig) -> list[str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     directory = verified_mkdir(out_dir, ".pocket")
     warnings: list[str] = []
     try: os.chmod(directory, 0o700)
     except OSError: warnings.append("警告: .pocket directory の権限を保証できないため、平文 token を保護できない可能性があります。")
+    _mark_connection_saved(directory)
     payload = json.dumps({"schema_version": 1, "base_url": config.base_url, "token": config.token}, ensure_ascii=False, indent=2) + "\n"
     fd, temp_name = tempfile.mkstemp(prefix=".config.tmp-", suffix=".json", dir=directory)
     temp = Path(temp_name)

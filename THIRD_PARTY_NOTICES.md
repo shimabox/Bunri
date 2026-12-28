@@ -64,12 +64,30 @@ Bunri が内部で使っている **diffq** は、非商用に限って利用で
 
 上記以外のソフト(`uv.lock` 参照)は網羅していません。
 
+### Bunri Pocket を設置するときに取得するソフト
+
+`bunri pocket deploy` / `update` は、初回に wrangler とその依存を npm の registry から取得します。取得する版は `src/bunri/pocket/deploy/npm/package-lock.json` に記録したもので固定です。Bunri には同梱しません。この 2 つのコマンドを使わなければ取得しません。
+
+| パッケージ | バージョン(package-lock.json) | ライセンス | 備考 |
+|---|---|---|---|
+| wrangler | 4.127.1 | MIT OR Apache-2.0 | Cloudflare の CLI。<https://github.com/cloudflare/workers-sdk> |
+| miniflare | 5.20260828.0-alpha | MIT | <https://github.com/cloudflare/workers-sdk> |
+| workerd | 1.20260828.1 | Apache-2.0 | OS ごとの実行ファイル(`@cloudflare/workerd-*`)を含む。<https://github.com/cloudflare/workerd> |
+| esbuild | 0.28.1 | MIT | OS ごとの実行ファイル(`@esbuild/*`)を含む。<https://github.com/evanw/esbuild> |
+| sharp | 0.35.2 | Apache-2.0 | OS ごとの `@img/sharp-*` には、LGPL-3.0-or-later の部分を含むものがある。<https://github.com/lovell/sharp> |
+| libvips(`@img/sharp-libvips-*`) | 1.3.1 | LGPL-3.0-or-later | sharp が使う。<https://github.com/lovell/sharp-libvips> |
+| unenv | 2.0.0-rc.24 | MIT | <https://github.com/unjs/unenv> |
+| undici | 7.29.0 | MIT | <https://github.com/nodejs/undici> |
+
+ライセンスは、各パッケージの `package.json` と `package-lock.json` の記載から確認しました(確認日: 2026-12-27)。手元の環境に導入されない OS 用のパッケージは、`package-lock.json` の記載だけで確認しています。上記以外の依存は `package-lock.json` を参照してください。
+
 ### 外部ツール
 
 | ツール | ライセンス | 備考 |
 |---|---|---|
 | ffmpeg | LGPL-2.1+(ビルド構成により GPL-2.0+/GPL-3.0+。Homebrew / Debian 配布版の構成は未確認) | 入力の正規化・mp3 変換に外部コマンドとして呼び出すだけで、Bunri には同梱しません。Docker イメージには Debian パッケージの ffmpeg が含まれます。<https://ffmpeg.org/legal.html> |
 | uv | MIT OR Apache-2.0 | セットアップ・実行時のみ |
+| Node.js(npm を含む) | MIT(同梱された外部ライブラリはそれぞれのライセンス) | `bunri pocket deploy` / `update` / `deploy-status` で外部コマンドとして呼び出すだけで、Bunri には同梱しません。<https://github.com/nodejs/node/blob/main/LICENSE> |
 
 ### Docker イメージについて
 

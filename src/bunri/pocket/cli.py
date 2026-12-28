@@ -2,24 +2,32 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 import shlex
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Iterable, Iterator, Literal, Optional
 
 import typer
 from rich.console import Console
 
 from bunri.pocket.config import PocketConfig, connection_fingerprint, read_config, save_config, validate_base_url, validate_capabilities, validate_token
+from bunri.pocket.deploy import flow, messages
+from bunri.pocket.deploy.bundle import is_valid_name
+from bunri.pocket.deploy.messages import DeployError
+from bunri.pocket.deploy.setup_client import KdfParameters
+from bunri.pocket.deploy.wrangler import ACCOUNT_ID, LoginGuidance
 from bunri.pocket.http import PocketHTTPClient
 from bunri.pocket.lock import SyncLock, SyncLockBusy
 from bunri.pocket.password import (
     PasswordResetError,
     check_password_reset_support,
+    derive_key,
     outcome_messages,
     reset_with_password,
     safe_probe_error,
+    validate_new_password,
 )
 from bunri.pocket.service import (
     DeleteTargetIdentity,
@@ -66,14 +74,19 @@ def connect(
         token = validate_token(raw)
         client = PocketHTTPClient(base_url, token)
         validate_capabilities(client.capabilities())
-        warnings = save_config(output, PocketConfig(base_url, token))
+        # Taken only while saving, so that an installation in progress never
+        # has its connection changed underneath it.
+        output.mkdir(parents=True, exist_ok=True)
+        with SyncLock(output):
+            warnings = save_config(output, PocketConfig(base_url, token))
+    except SyncLockBusy: _fail(messages.BUSY)
     except (OSError, RuntimeError, ValueError) as exc: _fail(str(exc))
     for warning in warnings: console.print(warning, stderr=True)
     config_path = output / ".pocket" / "config.json"
     console.print(f"Pocket に接続しました: {base_url}")
     console.print(f"設定: {config_path}")
     console.print("注意: upload token はこのファイルに平文で保存されています。設定は -o ごとに分かれます。")
-    console.print(f"接続情報を削除するには {config_path.parent} を削除してください。")
+    console.print(f"接続情報を削除するには {config_path} を削除してください。")
 
 
 @app.command()
@@ -317,3 +330,178 @@ def reset_password_command(
         console.print(line, markup=False, highlight=False)
     if outcome.state != "completed":
         raise typer.Exit(1)
+
+
+# -- installing a Pocket ---------------------------------------------------
+
+
+class _TerminalUI:
+    """Shows an installation in the terminal and asks its questions there."""
+
+    @property
+    def interactive(self) -> bool:
+        return _stdin_is_tty()
+
+    def say(self, message: str) -> None:
+        # soft_wrap keeps long URLs in one piece.
+        console.print(message, markup=False, highlight=False, soft_wrap=True)
+
+    def show_login(self, guidance: LoginGuidance) -> None:
+        if guidance.url is None or guidance.code is None:
+            for line in guidance.lines:
+                self.say(line)
+        else:
+            self.say("ブラウザで次の URL を開き、コードを入力して、許可してください。")
+            self.say(f"  URL: {guidance.url}")
+            self.say(f"  コード: {guidance.code}")
+        self.say("制限時間は 5 分です。許可されるまで待っています…")
+
+    def confirm(self, question: str) -> bool:
+        return typer.confirm(question, default=False)
+
+
+class _PasswordCredential:
+    """A viewing password typed at the terminal, kept until `discard`."""
+
+    def __init__(self) -> None:
+        self._password: str | None = None
+
+    def prepare(self, purpose: Literal["new", "current"]) -> None:
+        self._password = None
+        if not _stdin_is_tty():
+            raise DeployError("tty", messages.TTY_REQUIRED)
+        if purpose == "current":
+            password = typer.prompt("閲覧パスワード", hide_input=True)
+        else:
+            console.print("閲覧パスワードを決めてください(12 文字以上)。Bunri は保存しません。", markup=False, highlight=False)
+            password = typer.prompt("閲覧パスワード", hide_input=True)
+            if password != typer.prompt("閲覧パスワード(確認)", hide_input=True):
+                raise DeployError("password", "2 回の入力が一致しません。何も変えていません。もう一度実行してください。")
+        try:
+            validate_new_password(password)
+        except PasswordResetError as exc:
+            raise DeployError("password", str(exc)) from None
+        self._password = password
+
+    def derive(self, parameters: KdfParameters) -> bytes:
+        assert self._password is not None
+        return derive_key(validate_new_password(self._password), parameters.salt)
+
+    def secrets(self) -> Iterable[str]:
+        return () if self._password is None else (self._password,)
+
+    def discard(self) -> None:
+        self._password = None
+
+
+@contextlib.contextmanager
+def _reporting_failures() -> Iterator[None]:
+    """Turn every way of stopping into a fixed message and an exit code."""
+    try:
+        yield
+    except flow.Interrupted as exc:
+        with contextlib.suppress(OSError):
+            console.print("中断しました。", markup=False, highlight=False)
+        raise typer.Exit(exc.exit_code) from None
+    except DeployError as exc:
+        console.print("[red]error:[/red]", end=" ")
+        console.print(str(exc), markup=False, highlight=False, soft_wrap=True)
+        raise typer.Exit(1) from None
+    except (OSError, ValueError, PasswordResetError) as exc:
+        # Unforeseen: the exception's own text could name a host or a path.
+        _fail(f"予期しない理由で止まりました({type(exc).__name__})。もう一度実行してください。")
+
+
+def _check_values(
+    *, name: str | None = None, account_id: str | None = None, bundle: Path | None = None
+) -> None:
+    """Refuse a value that cannot be used, as a wrong argument (exit code 2).
+
+    Called once whatever a killed run left behind has been removed. Checked
+    by the options themselves, a wrong value would end the command before
+    that, and the login would stay.
+    """
+
+    def refuse(option: str, message: str) -> None:
+        raise typer.BadParameter(message, param_hint=f"'{option}'")
+
+    if name is not None and not is_valid_name(name):
+        refuse("--name", "小文字の英数字とハイフンで、3〜63 文字にしてください(先頭と末尾は英数字)。")
+    if account_id is not None and ACCOUNT_ID.fullmatch(account_id) is None:
+        refuse("--account-id", "Cloudflare のアカウント ID は、小文字の 16 進 32 桁です。")
+    if bundle is not None and not bundle.is_dir():
+        reason = "指定されたものは、ディレクトリではありません" if bundle.exists() else "指定されたディレクトリがありません"
+        refuse("--bundle", f"{reason}: {_safe_display(str(bundle))}")
+
+
+_BUNDLE_OPTION = typer.Option(None, "--bundle", hidden=True, metavar="DIR")
+
+
+@app.command("deploy")
+def deploy_command(
+    output: Path = typer.Option(Path("out"), "--output", "-o", help="Output directory"),
+    name: Optional[str] = typer.Option(
+        None,
+        "--name",
+        show_default="bunri-pocket",
+        help="Name of the Worker and the R2 bucket",
+    ),
+    account_id: Optional[str] = typer.Option(None, "--account-id", help="Cloudflare account to install into"),
+    yes: bool = typer.Option(False, "--yes", help="Skip the first confirmation"),
+    bundle: Optional[Path] = _BUNDLE_OPTION,
+) -> None:
+    """(試験的) Install Bunri Pocket into your own Cloudflare account."""
+    ui = _TerminalUI()
+    with _reporting_failures():
+        # A login left by a killed run goes before anything here can refuse.
+        flow.clean_up_first(output, ui)
+        _check_values(name=name, account_id=account_id, bundle=bundle)
+        # Then: without a bundle, a terminal would not help either.
+        flow.require_bundle(bundle)
+        if not _stdin_is_tty():
+            raise DeployError("tty", messages.TTY_REQUIRED)
+        result = flow.install(
+            output,
+            ui,
+            _PasswordCredential(),
+            name=name,
+            account_id=account_id,
+            assume_yes=yes,
+            bundle_dir=bundle,
+        )
+    if result.already:
+        ui.say(f"設置済みです: {result.url}")
+        return
+    ui.say(f"Bunri Pocket を設置しました: {result.url}")
+    ui.say(f"設定: {output / '.pocket' / 'config.json'}(upload token は、このファイルに平文で保存されています)")
+    sync = messages.command("sync --all", output)
+    ui.say(f"次の操作: `{sync}` で曲を送れます。ブラウザで上の URL を開き、閲覧パスワードで入ってください。")
+    ui.say(f"注意: {output / '.pocket'} を消すと設置の記録も消え、Bunri からは更新できなくなります。")
+
+
+@app.command("update")
+def update_command(
+    output: Path = typer.Option(Path("out"), "--output", "-o", help="Output directory"),
+    yes: bool = typer.Option(False, "--yes", help="Skip the first confirmation"),
+    bundle: Optional[Path] = _BUNDLE_OPTION,
+) -> None:
+    """(試験的) Update the Bunri Pocket that Bunri installed."""
+    ui = _TerminalUI()
+    with _reporting_failures():
+        # As for `deploy`: a leftover login goes before a value is refused.
+        flow.clean_up_first(output, ui)
+        _check_values(bundle=bundle)
+        result = flow.update(output, ui, assume_yes=yes, bundle_dir=bundle)
+    if result.already:
+        ui.say(f"最新です: Bunri Pocket {result.version}")
+    else:
+        ui.say(f"Bunri Pocket を {result.version} に更新しました。")
+
+
+@app.command("deploy-status")
+def deploy_status_command(
+    output: Path = typer.Option(Path("out"), "--output", "-o", help="Output directory"),
+) -> None:
+    """(試験的) Show the installed Bunri Pocket and clean up a leftover login."""
+    with _reporting_failures():
+        flow.show_status(output, _TerminalUI())
