@@ -12,6 +12,12 @@ dist/
 out/
 songs/
 .DS_Store
+pocket/node_modules/
+pocket/.wrangler/
+**/.dev.vars
+**/.dev.vars.*
+**/.env
+**/.env.*
 Dockerfile
 compose.yaml
 .dockerignore
