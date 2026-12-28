@@ -1,6 +1,6 @@
 # Phase 1a 手動セットアップ
 
-この文書は、Deploy to Cloudflare を使わずに管理者が手動で構成する場合と、破棄可能な preview を検収する場合の詳細手順です。通常の導入は [README](../README.md) を参照してください。CI はコードを検証しますが、Cloudflare の認証情報、本番用シークレット、デプロイ権限を受け取りません。
+この文書は、Bunri からの設置を使わずに管理者が手動で構成する場合と、破棄可能な preview を検収する場合の詳細手順です。通常の導入は [README](../README.md) を参照してください。コマンドは、特に断りがなければ `pocket/` で実行します。CI はコードを検証しますが、Cloudflare の認証情報、本番用シークレット、デプロイ権限を受け取りません。
 
 ## 1. Cloudflare と R2 を準備する
 
@@ -10,7 +10,7 @@ Cloudflare アカウントを作成または選択し、R2 サブスクリプシ
 
 ## 2. プロジェクトを検証する
 
-Node.js 24.20.0 をインストールし、次を実行します。mise 利用者はリポジトリ直下で `mise install` を実行すると、`mise.toml` の指定どおり Node.js 24.20.0 がインストールされ、以後このディレクトリでは自動的に切り替わります。ほかのバージョン管理ツールでは `.node-version` を参照してください。
+Node.js 24.20.0 をインストールし、次を実行します。mise 利用者は `pocket/` で `mise install` を実行すると、`mise.toml` の指定どおり Node.js 24.20.0 がインストールされ、以後このディレクトリでは自動的に切り替わります。ほかのバージョン管理ツールでは `.node-version` を参照してください。
 
 ```sh
 npm ci
@@ -92,13 +92,13 @@ npm run setup:auth -- --bucket <bucket-name>
 
 削除コマンドが失敗した場合は再実行せず、R2の状態とエラーを確認してください。削除の応答が失われた直後に無条件で再試行すると、その間に作成された別の完成済みauthを削除するおそれがあります。
 
-アップロードトークンが表示されたら保存してください。表示は一度だけで、R2 から復元することはできません。`npx wrangler secret list` で `SETUP_TOKEN_HASH`、`PASSWORD_PEPPER`、`SESSION_HMAC_KEY` の3つの名前を、値を表示せずに確認してください。現在の Wrangler はシークレットの適用時に Worker のバージョンまたはデプロイを作成する場合があります。アプリケーションコードの本番反映は、preview 検収後に main へ merge したときの Workers Builds によって行います。
+アップロードトークンが表示されたら保存してください。表示は一度だけで、R2 から復元することはできません。`npx wrangler secret list` で `SETUP_TOKEN_HASH`、`PASSWORD_PEPPER`、`SESSION_HMAC_KEY` の3つの名前を、値を表示せずに確認してください。現在の Wrangler はシークレットの適用時に Worker のバージョンまたはデプロイを作成する場合があります。アプリケーションコードの本番反映は、preview 検収後に `npm run deploy` で行います。Workers Builds をつないでいる場合は、`pocket/` をルートディレクトリに指定すると、本番ブランチへの merge で反映されます。
 
 認証済み PWA の設定画面から、この端末だけのログアウト、`session_generation` を更新する全端末ログアウト、今の password の確認を伴う閲覧パスワードの変更、password 再入力を伴う upload token 再発行を実行できます。generation が safe integer の上限に達した場合は API が fail closed するため、認証セットアップを安全にやり直して手動復旧してください。
 
 ## 4. ローカル fixture 環境
 
-`.dev.vars.example` は、変数名と形式を示す commit 済みテンプレートです。`.dev.vars` はローカル専用で、Git の管理対象外です。決定的な公開テスト用認証情報と初期 throttle オブジェクトを、ローカルの Wrangler R2 状態へ投入します。
+`.dev.vars.example` は、変数名と形式を示す commit 済みテンプレートです。`.dev.vars` はローカル専用で、Git の管理対象外です。リポジトリの根で `make pocket-dev` を実行すると、`.dev.vars` が無い初回だけ公開テスト用 fixture の投入と `.dev.vars` の作成を行い、ローカル Worker を起動します。手で行う場合は、次のように、決定的な公開テスト用認証情報と初期 throttle オブジェクトを、ローカルの Wrangler R2 状態へ投入します。
 
 ```sh
 npm run seed:fixture
@@ -110,7 +110,7 @@ npm run seed:fixture
 npm run dev
 ```
 
-表示される値とアップロードトークンは公開テスト用 fixture であり、本番では決して使用しないでください。seed コマンドは `.dev.vars` を作成も上書きもしません。
+表示される値とアップロードトークンは公開テスト用 fixture であり、本番では決して使用しないでください。seed コマンドは `.dev.vars` を作成も上書きもしません。`--local --write-dev-vars` を付けたときだけ、`.dev.vars` が無ければ作ります。このときは、ローカルの認証か試行制限の状態が fixture と違えば、何も書かずに止まります。
 
 fixture をリモートへ投入できるのは、破棄可能な環境だけです。次の3つのリモート用ガードはすべて必須です。
 
@@ -246,7 +246,7 @@ rm "$PREVIEW_SECRETS" "$PREVIEW_CONFIG"
 unset PREVIEW_WORKER PREVIEW_BUCKET PREVIEW_CONFIG PREVIEW_SECRETS
 ```
 
-main への merge は Workers Builds の本番自動 deploy を開始するため、この検収がすべて合格した後に所有者が判断します。
+本番への反映は、この検収がすべて合格した後に所有者が判断します。Workers Builds をつないでいる場合は、本番ブランチへの merge が本番の自動 deploy を開始します。
 
 ## 独自ドメインを使う場合（任意）
 

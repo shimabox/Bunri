@@ -2,7 +2,7 @@
 
 ## 製品説明
 
-[Bunri](https://github.com/shimabox/Bunri) で分離した練習音源（MP3）を、利用者自身の Cloudflare アカウント（Workers + R2）に保存し、認証付き PWA からスマートフォンで再生する個人用の音源ポケットです。分離処理は手元のマシンで行い、Bunri Pocket へ送るのは分離後の MP3 とメタデータだけです。
+[Bunri](../README.md) で分離した練習音源（MP3）を、利用者自身の Cloudflare アカウント（Workers + R2）に保存し、認証付き PWA からスマートフォンで再生する個人用の音源ポケットです。分離処理は手元のマシンで行い、Bunri Pocket へ送るのは分離後の MP3 とメタデータだけです。
 
 音源ポケットは利用者ごとに1つです。閲覧にはパスワード、Bunri からのアップロードには専用トークンを使います。
 
@@ -15,37 +15,36 @@ R2 には hard spending cap（支出上限）がありません。使用量ア�
 ## 必要なもの
 
 - Cloudflare アカウント
-- GitHub アカウント
-- Node.js 24.20.0（次章で安全な入力値を生成するため）
+- Node.js 24.20.0（設置と、次章で安全な入力値を生成するため）
 - Bunri v0.7.0 以降（音源ポケット 0.3.0 以降に新しく接続するため。v0.6.0 以前の Bunri は接続時の確認で止まります。すでに接続済みの設定はそのまま使えます）
 
 ## 3値の生成
 
-デプロイ画面へ入力する3値と、初回ウィザードだけに入力する生のセットアップトークンを一度に生成します。次のコマンド自体に Secret は含まれないため、値をコマンドライン引数や shell history に残しません。
+手動で設置するときや、認証設定を作り直すときに Cloudflare へ設定する3値と、初回ウィザードだけに入力する生のセットアップトークンを一度に生成します。次のコマンド自体に Secret は含まれないため、値をコマンドライン引数や shell history に残しません。
 
 ```sh
-node --input-type=module -e 'import{randomBytes,createHash}from"node:crypto";const tokenBytes=randomBytes(32),setupToken=tokenBytes.toString("base64url"),domain=Buffer.from("bunri-pocket/setup-token/v1\0","utf8"),setupTokenHash=createHash("sha256").update(Buffer.concat([domain,tokenBytes])).digest("base64url"),passwordPepper=randomBytes(32).toString("base64url"),sessionHmacKey=randomBytes(32).toString("base64url");console.log(`Cloudflare のデプロイ画面へ入力する3値:\nSETUP_TOKEN_HASH=${setupTokenHash}\nPASSWORD_PEPPER=${passwordPepper}\nSESSION_HMAC_KEY=${sessionHmacKey}\n\n利用者だけが保管し、初回ウィザードへ入力する生トークン:\nSETUP_TOKEN=${setupToken}`)'
+node --input-type=module -e 'import{randomBytes,createHash}from"node:crypto";const tokenBytes=randomBytes(32),setupToken=tokenBytes.toString("base64url"),domain=Buffer.from("bunri-pocket/setup-token/v1\0","utf8"),setupTokenHash=createHash("sha256").update(Buffer.concat([domain,tokenBytes])).digest("base64url"),passwordPepper=randomBytes(32).toString("base64url"),sessionHmacKey=randomBytes(32).toString("base64url");console.log(`Cloudflare へ設定する3値:\nSETUP_TOKEN_HASH=${setupTokenHash}\nPASSWORD_PEPPER=${passwordPepper}\nSESSION_HMAC_KEY=${sessionHmacKey}\n\n利用者だけが保管し、初回ウィザードへ入力する生トークン:\nSETUP_TOKEN=${setupToken}`)'
 ```
 
 生トークン、`PASSWORD_PEPPER`、`SESSION_HMAC_KEY` は、それぞれ独立した 32 random bytes から作られます。生トークンは padding なし base64url の43文字です。`SETUP_TOKEN_HASH` は、UTF-8 の `bunri-pocket/setup-token/v1\0` と decode 済み token bytes を連結した値の SHA-256 verifier であり、生トークンそのものではありません。
 
 出力はその場でパスワードマネージャーなどへ保存してください。上の3値だけを Cloudflare へ入力します。生トークンは利用者だけが保持し、Cloudflare、リポジトリ、issue、チャット、画面キャプチャ、build log を含むログには保存しないでください。
 
-## Deploy to Cloudflare
+## 設置と更新
 
-> **実環境検証待ち:** この導線は、リポジトリの public 化と後続の実 Cloudflare E2E 検証が完了するまで公開前の状態です。対象リポジトリが private の間、ボタンは機能しません。この表示は public 化と E2E 検証の両方が完了した後に解除します。
+設置と更新は、Bunri から行います。Bunri に入っている設置用の一式（ビルド済みの Bunri Pocket）を、利用者自身の Cloudflare アカウントへ送ります。GitHub アカウントやリポジトリの複製は要りません。
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/shimabox/bunri-pocket)
+> **まだ使えません:** 今の Bunri には設置用の一式が入っていないため、Bunri からの設置と更新はまだ使えません。それまでに設置する場合は、[手動セットアップ手順](docs/phase1a-manual-setup.md)に従います。
 
-ボタンを開き、GitHub と Cloudflare の案内に従います。Cloudflare は利用者の GitHub アカウントへリポジトリを複製し、Wrangler 設定から Worker、R2 binding などを構成します。入力欄には前章の `SETUP_TOKEN_HASH`、`PASSWORD_PEPPER`、`SESSION_HMAC_KEY` を対応する名前で入力します。生の `SETUP_TOKEN` は入力しません。
+稼働中の版は、Bunri Pocket の設定画面の末尾に表示されます。更新した後は PWA を開き直し、設定画面で版が上がったことを確認してください。
 
-Deploy to Cloudflare は public な GitHub / GitLab リポジトリだけを扱います。このリポジトリは GitHub 用の導線です。同名の Worker や R2 bucket がすでにある場合の処理と、Deploy UI が3つの入力を必須操作として扱うかは実環境検証待ちです。既存リソースがある場合は、画面上の変更内容を確認し、不明なまま続行しないでください。
+> **実環境検証待ち:** Secrets が再デプロイで維持されることは、後続の実環境検証が終わるまで保証しません。更新前後に3つの Secret 名が設定されていることを値を表示せず確認し、必要なら安全な保管場所から再設定してください。`wrangler.jsonc` の `secrets.required` により、Wrangler は不足した Secret があるデプロイをエラーにします。
 
-## デプロイ完了と URL
+## 設置の完了と URL
 
-ビルドとデプロイが成功したことを確認し、デプロイ結果に示された HTTPS URL を開きます。実際の `workers.dev` URL の形式や Dashboard 上の表示場所は実環境検証待ちのため、ここでは固定しません。
+設置が成功したことを確認し、結果に示された HTTPS URL を開きます。
 
-失敗した場合は、3つの Secret がすべて設定されていることと、ビルドログに最初に出たエラーを確認してください。Secret の値そのものをログや問い合わせ文へ貼らないでください。
+失敗した場合は、3つの Secret がすべて設定されていることと、最初に出たエラーを確認してください。Secret の値そのものをログや問い合わせ文へ貼らないでください。
 
 ## 初回ウィザード
 
@@ -114,33 +113,9 @@ L/R がある曲は、L/R を持つ楽器ごとに MP3 が2本増え、その分
 
 音源ポケットを 0.2.x 以前の版へ戻すと、L/R を同期済みの曲は開けなくなります。0.3.0 以降へ再度更新するか、Bunri から曲を削除して再同期すると復旧します。
 
-## 更新の受け取り方
-
-upstream の [Bunri Pocket リポジトリ](https://github.com/shimabox/bunri-pocket)で Watch → Custom → Releases を選ぶと、新しい版の Release が公開されたときに GitHub から通知を受け取れます。通知を受け取ったら、Bunri Pocket の設定画面末尾に表示される稼働版と Release notes の版を比較してください。
-
-更新を取り込むには、Deploy ボタンが作成した複製リポジトリを clone します。複製先の Workers Builds 設定で本番デプロイ対象のブランチ名を確認し、次の `<production-branch>` と `vX.Y.Z` をそれぞれ実際のブランチ名と Release notes に記載されたタグへ置き換えます。本番ブランチは既定ブランチと異なる場合があるため、merge より前に必ず切り替えてください。
-
-```sh
-git switch <production-branch>
-git remote add upstream https://github.com/shimabox/bunri-pocket.git
-git fetch upstream --tags
-git merge --ff-only vX.Y.Z
-git push origin
-```
-
-`upstream` remote を以前に追加済みの場合、`git remote add upstream` は省略します。自分でコードを変更していて fast-forward できない場合は、`--ff-only` なしで `git merge vX.Y.Z` を実行し、衝突を確認して解消します。`git push origin` は、切り替えた本番ブランチを同じ名前のまま origin へ push します。Workers Builds の再デプロイが完了したら PWA を開き直し、設定画面で版が上がったことを確認してください。
-
-Release notes の「必要な操作」に Secret の追加が記載されている更新では、push より前に Cloudflare 側へ Secret を追加します。`wrangler.jsonc` の `secrets.required` により、必要な Secret が不足しているとデプロイは失敗します。そのほかの手動作業も「必要な操作」に従ってください。
-
-> **実環境検証待ち:** Deploy ボタンで作成される複製が upstream と Git 履歴を共有すること、および複製の既定ブランチ名は未確認です。本番ブランチは Workers Builds の本番ブランチ設定で確認し、`refusing to merge unrelated histories` が表示された場合は強制的に merge や push をせず、更新を中止してください。履歴を共有しない場合の安全な取り込み手順は実環境検証後に確定します。
-
-> **実環境検証待ち:** Secrets が再デプロイで維持されることは、後続の実環境検証が終わるまで保証しません。更新前後に3つの Secret 名が設定されていることを値を表示せず確認し、必要なら安全な保管場所から再設定してください。`wrangler.jsonc` の `secrets.required` により、Wrangler は不足した Secret があるデプロイをエラーにします。
-
 ## プレビュー URL
 
 Bunri Pocket は、Worker の版ごとのプレビュー URL（`<版>-<Worker 名>.<サブドメイン>.workers.dev`）を無効にしています（`wrangler.jsonc` の `preview_urls`）。プレビュー URL は本番と同じ Secrets と R2 バケットにつながり、更新する前の古い版のコードをそのまま動かせるためです。URL を知っている人は、修正済みの不具合が残る古い版から、今の認証設定と曲に対して操作できてしまいます。
-
-複製リポジトリで本番以外のブランチを push する場合は、Workers Builds の設定で本番ブランチ以外のビルドを無効にしてください。有効のままだと、push のたびに版が作られ、Pull Request にビルド結果のコメントが付きます。
 
 > **実環境検証待ち:** 0.6.1 以降をデプロイしたときに、それより前に作られたプレビュー URL が開けなくなることは未確認です。更新後に、以前のプレビュー URL が開けないことを確認してください。開ける場合は、Cloudflare の Worker の設定画面でプレビュー URL を無効にします。
 
@@ -190,29 +165,34 @@ Bunri が音源ポケットへ接続済みなら、Bunri の閲覧パスワー�
 
 ## トラブルシューティング
 
-- ボタンを開始できない: 対象リポジトリが public か、GitHub と Cloudflare の両アカウントへログインしているかを確認します。private の間は開始できません。
 - Secret の入力値が分からない: 「3値の生成」のコマンドをもう一度実行し、新しい一式として3値と生トークンを保管します。異なる実行回の値を混ぜず、生トークンは Cloudflare へ入力しません。
-- 初回ウィザードが出ない: 正しいデプロイ URL を開いているかを確認します。通常ログイン画面が出る場合は所有者設定済みの可能性があります。同名 R2 bucket の扱いは実環境検証待ちのため、既存データを削除せずデプロイ結果を確認してください。
+- 初回ウィザードが出ない: 正しいデプロイ URL を開いているかを確認します。通常ログイン画面が出る場合は所有者設定済みの可能性があります。既存データを削除せず、設置先の Worker と R2 bucket を確認してください。
 - セットアップ完了応答またはアップロードトークンを失った: 閲覧パスワードで通常ログインし、設定画面からアップロードトークンを再発行します。
 - 閲覧パスワードを変えたい: 今のパスワードを覚えているなら、ログイン後に設定画面の「パスワードを変更」から変更します。ほかの端末はログアウトされ、曲とアップロードトークンは残ります。音源ポケット 0.5.0 以降が必要です。
 - 閲覧パスワードを忘れた: 覚えているなら設定画面から変更できます。忘れた場合、Bunri が接続済みなら、Bunri の閲覧パスワード再設定機能で決め直します。曲とアップロードトークンは残り、すべての端末がログアウトされます。音源ポケット 0.4.0 以降と Bunri v0.9.0 以降が必要です。Bunri の設定も失った場合は、「復旧手順」の「Bunri の設定も失った場合」に従います。
 - PWA をインストールできない: HTTPS URL を通常の対応ブラウザーで開き、ページを一度読み込んでからブラウザーのメニューを確認します。OS とブラウザーを更新し、iOS / iPadOS では Safari の共有メニューを確認します。インストールできなくてもブラウザー内では利用できます。
 - 曲名で探しても出ない: 漢字の読みや楽器名では探せません。入力欄の × か「絞り込みを解く」で全曲に戻ります。
-- ビルドまたはデプロイが失敗する: 最初のエラー、3つの Secret 名、Cloudflare のサービス状態を確認します。値や認証情報を問い合わせ先へ貼らないでください。
-- 更新後も古い版が表示される: 複製先の Workers Builds で本番ブランチの最新デプロイが完了していることを確認し、PWA を再読み込みしてから設定画面を開き直します。
+- デプロイが失敗する: 最初のエラー、3つの Secret 名、Cloudflare のサービス状態を確認します。値や認証情報を問い合わせ先へ貼らないでください。
+- 更新後も古い版が表示される: 更新が成功していることを確認し、PWA を再読み込みしてから設定画面を開き直します。
 - `bunri pocket connect` が失敗する: Bunri のバージョンを確認します。音源ポケット 0.3.0 以降へ新しく接続するには Bunri v0.7.0 以降が必要です。
 
 ## 開発者向け
 
-Node.js 24.20.0 を使用します。mise 利用者はリポジトリ直下で `mise install` を実行できます。ほかのバージョン管理ツールでは `.node-version` を参照してください。
+Node.js 24.20.0 を使用します。mise 利用者は `pocket/` で `mise install` を実行できます。ほかのバージョン管理ツールでは `.node-version` を参照してください。
+
+リポジトリの根で次を実行します。依存は、必要なときに自動で導入されます。
 
 ```sh
-npm ci
-npm run typecheck
-npm test
-npm run dev
+make pocket-dev    # 手元で起動する（http://127.0.0.1:8787/）
+make pocket-test   # 型検査と全テスト
 ```
 
-リリースの作成方法は [リリース手順](docs/releasing.md)を参照してください。ローカル fixture、手動デプロイ、HTTPS preview と実機 PWA 検収の詳細は [手動セットアップ手順](docs/phase1a-manual-setup.md)を参照してください。fixture の値は公開テスト専用で、本番へ転用しないでください。
+`make pocket-dev` に Cloudflare へのログインは要りません。`pocket/.dev.vars` が無い初回だけ、公開テスト用の fixture をローカルの R2 へ投入し、`.dev.vars` を作ります。閲覧パスワードは `fixtures/auth-v1/vectors.json` の1件目の `password` です。`.dev.vars` が有れば、投入も書き換えもせずに起動だけします。
+
+`.dev.vars` を残したままローカルの状態（`pocket/.wrangler/`）を消した場合は、`cd pocket && npm run seed:fixture` を手で実行してください。
+
+`make` を使わない場合は、`pocket/` で `npm ci`、`npm run typecheck`、`npm test`、`npm run dev` を実行します。
+
+版の上げ方は [Pocket の版の上げ方](docs/releasing.md)、Bunri に入れる設置用の一式は [設置用の一式の契約](docs/deploy-bundle.md)を参照してください。ローカル fixture、手動デプロイ、HTTPS preview と実機 PWA 検収の詳細は [手動セットアップ手順](docs/phase1a-manual-setup.md)を参照してください。fixture の値は公開テスト専用で、本番へ転用しないでください。
 
 API とストレージ形式の契約は [プロトコル v1](docs/protocol-v1.md)を参照してください。PWA は Service Worker や認証付き音源のオフライン保存を行いません。開発時もパスワード、derived key、Cookie、Secret をブラウザー storage、URL、Git 管理対象へ保存しないでください。
