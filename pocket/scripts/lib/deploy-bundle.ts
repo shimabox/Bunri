@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { gzipSync } from "node:zlib";
 
 // 設置用の一式の契約(docs/deploy-bundle.md)。変えるときは schema_version の扱いも見直す。
 const SCHEMA_VERSION = 1;
@@ -36,12 +35,10 @@ const EXPECTED_BINDINGS: Readonly<Record<string, string>> = {
 export type BundleFiles = Map<string, Uint8Array>;
 export type JsonObject = Record<string, unknown>;
 export interface BundledPackage { name: string; version: string; license: string }
-export interface BundleSource { tag: string | null; commit: string }
 export interface CommandResult { code: number; stdout: string; stderr: string }
 export interface ForbiddenText { label: string; text: string }
 export interface ManifestInput {
   version: string;
-  source: BundleSource;
   wranglerVersion: string;
   nodeMinimum: string;
   bundledPackages: readonly BundledPackage[];
@@ -120,7 +117,6 @@ export function createManifest(input: ManifestInput): string {
   return serializeJson({
     schema_version: SCHEMA_VERSION,
     app: { name: APP_NAME, version: input.version },
-    source: { tag: input.source.tag, commit: input.source.commit },
     wrangler: { version: input.wranglerVersion },
     node: { minimum: input.nodeMinimum },
     entry: ENTRY,
@@ -249,14 +245,11 @@ function manifestProblems(
 ): string[] {
   if (manifest.schema_version !== SCHEMA_VERSION) return [`${MANIFEST} の schema_version が ${SCHEMA_VERSION} ではありません`];
   const app = objectOrEmpty(manifest.app);
-  const source = objectOrEmpty(manifest.source);
   const wranglerVersion = objectOrEmpty(manifest.wrangler).version;
   const nodeMinimum = objectOrEmpty(manifest.node).minimum;
   const problems = filesProblems(manifest.files, files);
 
   if (!isVersion(app.version)) problems.push(`${MANIFEST} の app.version が X.Y.Z の形ではありません`);
-  if (source.tag !== null && source.tag !== `v${String(app.version)}`) problems.push(`${MANIFEST} の source.tag が app.version と一致しません`);
-  if (typeof source.commit !== "string" || !/^[0-9a-f]{40}$/.test(source.commit)) problems.push(`${MANIFEST} の source.commit が 40 桁の commit ではありません`);
   if (!isVersion(wranglerVersion)) problems.push(`${MANIFEST} の wrangler.version が X.Y.Z の形ではありません`);
   if (!isVersion(nodeMinimum)) problems.push(`${MANIFEST} の node.minimum が X.Y.Z の形ではありません`);
 
@@ -267,7 +260,6 @@ function manifestProblems(
   // 項目の過不足、並び、固定の値を、あるべき manifest を作り直したバイト列との比較でまとめて確かめる。
   const expected = createManifest({
     version: app.version as string,
-    source: { tag: source.tag as string | null, commit: source.commit as string },
     wranglerVersion: wranglerVersion as string,
     nodeMinimum: nodeMinimum as string,
     bundledPackages,
@@ -315,34 +307,6 @@ export function dryRunProblems(result: CommandResult): string[] {
     problems.push(`binding が想定と違います(想定: ${expected.join("、")} / 無いもの: ${missing.join("、") || "なし"} / 想定に無い行: ${unexpected} 件)`);
   }
   return problems;
-}
-
-/** 所有者や時刻を固定した tar.gz を作る。OS の tar が足す属性に左右されないよう、自前で組み立てる。 */
-export function createTarGz(directory: string, files: BundleFiles): Uint8Array {
-  const blocks: Uint8Array[] = [];
-  for (const [path, bytes] of [...files].sort(([left], [right]) => (left < right ? -1 : 1))) {
-    blocks.push(tarHeader(`${directory}/${path}`, bytes.byteLength), bytes, new Uint8Array((512 - (bytes.byteLength % 512)) % 512));
-  }
-  blocks.push(new Uint8Array(1024));
-  return gzipSync(Buffer.concat(blocks), { level: 9 });
-}
-
-function tarHeader(path: string, size: number): Uint8Array {
-  if (Buffer.byteLength(path) > 100) throw new Error(`パスが長すぎて tar に入れられません: ${path}`);
-  const header = Buffer.alloc(512);
-  const octal = (value: number, length: number) => `${value.toString(8).padStart(length - 1, "0")}\0`;
-  header.write(path, 0);
-  header.write(octal(0o644, 8), 100);
-  header.write(octal(0, 8), 108);
-  header.write(octal(0, 8), 116);
-  header.write(octal(size, 12), 124);
-  header.write(octal(0, 12), 136);
-  header.write("        ", 148);
-  header.write("0", 156);
-  header.write("ustar\x0000", 257);
-  const checksum = header.reduce((sum: number, byte: number) => sum + byte, 0);
-  header.write(`${checksum.toString(8).padStart(6, "0")}\0 `, 148);
-  return header;
 }
 
 function decodeText(bytes: Uint8Array): string {

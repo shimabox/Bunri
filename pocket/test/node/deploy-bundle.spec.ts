@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,7 +9,6 @@ import {
   main,
   parseBundleArgs,
   readBundle,
-  readSource,
   runBundle,
   type BundleDependencies,
 } from "../../scripts/build-deploy-bundle";
@@ -18,7 +17,6 @@ import {
   bundleProblems,
   createDeployConfig,
   createManifest,
-  createTarGz,
   dryRunProblems,
   isLocalSecretFile,
   matchBundledPackages,
@@ -39,6 +37,8 @@ const disk = vi.hoisted(() => ({
   failRenameTo: undefined as string | undefined,
   /** ファイルを書く直前に呼ぶ。 */
   beforeWrite: undefined as ((path: string) => void) | undefined,
+  /** 作業ツリーのファイルを写す直前に呼ぶ。 */
+  beforeCopy: undefined as (() => void) | undefined,
 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
@@ -52,10 +52,13 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     if (disk.failRenameTo !== undefined && String(to).endsWith(disk.failRenameTo)) throw new Error("EIO: i/o error, rename");
     return original.rename(from, to);
   };
-  return { ...original, writeFile, rename };
+  const cp: typeof original.cp = async (from, to, options) => {
+    disk.beforeCopy?.();
+    return original.cp(from, to, options);
+  };
+  return { ...original, writeFile, rename, cp };
 });
 
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const DRY_RUN_OUTPUT = `Total Upload: 77.29 KiB / gzip: 16.80 KiB
 Your Worker has access to the following bindings:
 Binding                                      Resource
@@ -79,14 +82,13 @@ async function temporaryDirectory(): Promise<string> {
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  Object.assign(disk, { fullAt: undefined, failRenameTo: undefined, beforeWrite: undefined });
+  Object.assign(disk, { fullAt: undefined, failRenameTo: undefined, beforeWrite: undefined, beforeCopy: undefined });
   for (const directory of temporaryDirectories.splice(0)) await rm(directory, { recursive: true, force: true });
 });
 
 function manifestInput(files: BundleFiles, bundledPackages: BundledPackage[] = []) {
   return {
     version: "1.2.3",
-    source: { tag: "v1.2.3", commit: COMMIT },
     wranglerVersion: "4.127.1",
     nodeMinimum: "22.0.0",
     bundledPackages,
@@ -189,10 +191,6 @@ describe("deploy manifest", () => {
   "app": {
     "name": "bunri-pocket",
     "version": "1.2.3"
-  },
-  "source": {
-    "tag": "v1.2.3",
-    "commit": "${COMMIT}"
   },
   "wrangler": {
     "version": "4.127.1"
@@ -356,14 +354,13 @@ describe("bundle inspection", () => {
 
   it.each([
     ["schema_version", { schema_version: 2 }, "schema_version"],
-    ["app.version", { app: { name: "bunri-pocket", version: "1.2" }, source: { tag: null, commit: COMMIT } }, "app.version"],
-    ["source.tag", { source: { tag: "v9.9.9", commit: COMMIT } }, "source.tag"],
-    ["source.commit", { source: { tag: null, commit: "0123456" } }, "source.commit"],
+    ["app.version", { app: { name: "bunri-pocket", version: "1.2" } }, "app.version"],
     ["wrangler.version", { wrangler: {} }, "wrangler.version"],
     ["node.minimum", { node: { minimum: ">=22" } }, "node.minimum"],
     ["files", { files: {} }, "files"],
     ["a fixed value", { entry: "main.js" }, "項目、並び、書式"],
     ["an unknown field", { built_at: "2026-01-01" }, "項目、並び、書式"],
+    ["record of where it was built from", { source: { tag: "v1.2.3", commit: "a".repeat(40) } }, "項目、並び、書式"],
   ])("rejects a manifest with an unexpected %s", (_label, change, message) => {
     const files = validBundle();
     files.set("manifest.json", bytes(serializeJson({ ...JSON.parse(text(files.get("manifest.json"))), ...change })));
@@ -433,43 +430,29 @@ describe("dry-run inspection", () => {
   });
 });
 
-describe("bundle archive", () => {
-  it("is deterministic and extracts to the same files", async () => {
-    const files = validBundle();
-    const archive = createTarGz("bunri-pocket-deploy-v1.2.3", files);
-    expect(sha256(createTarGz("bunri-pocket-deploy-v1.2.3", new Map([...files].reverse())))).toBe(sha256(archive));
-    const directory = await temporaryDirectory();
-    await writeFile(join(directory, "bundle.tar.gz"), archive);
-    execFileSync("tar", ["-xzf", "bundle.tar.gz"], { cwd: directory });
-    expect(hashes(await readBundle(join(directory, "bunri-pocket-deploy-v1.2.3")))).toEqual(hashes(files));
-  });
-
-  it("refuses paths that do not fit in the archive format", () => {
-    expect(() => createTarGz("bundle", new Map([[`public/${"a".repeat(100)}`, bytes("")]]))).toThrow("パスが長すぎて");
-  });
-});
-
 describe("bundle script", () => {
   it("parses only the documented arguments", () => {
-    expect(parseBundleArgs(["--out", "dist"])).toEqual({ mode: "build", out: "dist", tagCheck: true });
-    expect(parseBundleArgs(["--out", "dist", "--no-tag-check"])).toEqual({ mode: "build", out: "dist", tagCheck: false });
-    expect(parseBundleArgs(["--no-tag-check", "--out", "dist"])).toEqual({ mode: "build", out: "dist", tagCheck: false });
+    expect(parseBundleArgs(["--out", "dist"])).toEqual({ mode: "build", out: "dist" });
+    expect(parseBundleArgs(["--check", "bundle"])).toEqual({ mode: "check", directory: "bundle" });
     expect(parseBundleArgs(["--verify", "bundle"])).toEqual({ mode: "verify", directory: "bundle" });
-    for (const args of [[], ["--out"], ["--out", ""], ["--out", "--no-tag-check"], ["--verify"], ["--verify", "a", "--no-tag-check"], ["--out", "a", "--force"], ["--out", "a", "--no-tag-check", "--no-tag-check"]]) {
+    for (const args of [
+      [], ["dist"], ["--out"], ["--out", ""], ["--out", "--check"], ["--check"], ["--check", ""], ["--verify"],
+      ["--out", "a", "--force"], ["--out", "a", "--check", "b"], ["--force", "a"],
+    ]) {
       expect(() => parseBundleArgs(args)).toThrow("使い方");
     }
   });
 
-  it("builds a directory and an archive from tracked files only", async () => {
+  it("builds a directory, and nothing else, from tracked files only", async () => {
     const root = await repository();
     await writeFile(join(root, "public", "untracked.js"), "");
     await writeFile(join(root, ".dev.vars"), "PASSWORD_PEPPER=local-secret-value\n");
     const { out, output } = await build(root);
-    expect((await readdir(out)).sort()).toEqual(["bunri-pocket-deploy-v1.2.3", "bunri-pocket-deploy-v1.2.3.tar.gz"]);
+    expect(await readdir(out)).toEqual(["bunri-pocket-deploy-v1.2.3"]);
     const files = await readBundle(join(out, "bunri-pocket-deploy-v1.2.3"));
     expect([...files.keys()].sort()).toEqual(["LICENSE", "index.js", "manifest.json", "public/index.html", "wrangler.jsonc"]);
     const manifest = JSON.parse(text(files.get("manifest.json")));
-    expect(manifest.source).toEqual({ tag: null, commit: git(root, "rev-parse", "HEAD") });
+    expect(manifest).not.toHaveProperty("source");
     expect(manifest.wrangler.version).toBe("4.127.1");
     expect(output.join("\n")).toContain(sha256(files.get("manifest.json")!));
     await runBundle(["--verify", join(out, "bunri-pocket-deploy-v1.2.3")], dependencies(root));
@@ -487,56 +470,44 @@ describe("bundle script", () => {
     expect(manifests[1]).toBe(manifests[0]);
   });
 
-  it("writes the manifest of the committed files with the tag check, the same as without it apart from the tag", async () => {
+  it("writes the manifest of the committed files when nothing has been changed", async () => {
     const root = await repository();
-    git(root, "tag", "v1.2.3");
-    const commit = git(root, "rev-parse", "HEAD");
     const committed: BundleFiles = new Map([
       ["index.js", bytes("export default {};\n")],
       ["LICENSE", bytes("MIT License\n")],
       ["wrangler.jsonc", bytes(serializeJson(createDeployConfig(repositoryConfig())))],
       ["public/index.html", bytes("<!doctype html>\n")],
     ]);
-    for (const [options, tag] of [[[], "v1.2.3"], [["--no-tag-check"], null]] as const) {
-      const { out } = await build(root, [...options]);
-      const files = await readBundle(join(out, "bunri-pocket-deploy-v1.2.3"));
-      expect(text(files.get("manifest.json"))).toBe(createManifest({
-        version: "1.2.3",
-        source: { tag, commit },
-        wranglerVersion: "4.127.1",
-        nodeMinimum: "22.0.0",
-        bundledPackages: [],
-        files: committed,
-      }));
-      files.delete("manifest.json");
-      expect(hashes(files)).toEqual(hashes(committed));
-    }
+    const { out } = await build(root);
+    const files = await readBundle(join(out, "bunri-pocket-deploy-v1.2.3"));
+    expect(text(files.get("manifest.json"))).toBe(createManifest(manifestInput(committed)));
+    files.delete("manifest.json");
+    expect(hashes(files)).toEqual(hashes(committed));
   });
 
-  it("rebuilds from the blobs of the commit with the tag check and from a copy of the working tree without it, placing the same files", async () => {
+  it("builds from two copies that have the same files as the working tree", async () => {
     const root = await repository();
     await symlink("LICENSE", join(root, "license-link"));
     await writeFile(join(root, "src", "run.sh"), "#!/bin/sh\n", { mode: 0o755 });
     await writeFile(join(root, "src", "data.bin"), new Uint8Array([0x00, 0xff, 0x0d, 0x0a, 0x80]));
     await writeFile(join(root, "public", "日本語 名.js"), "// $Id$ $Format:%H$\n");
-    // 取り出すときに中身を変える指定と、固めるときに除く指定。blob をそのまま取り出せば、どれも効かない。
+    // 取り出すときに中身を変える指定と、固めるときに除く指定。作業ツリーを写すだけなら、どれも効かない。
     await writeFile(join(root, ".gitattributes"), "*.html text eol=crlf\n*.js ident export-subst\nLICENSE export-ignore\n");
     git(root, "-c", "core.safecrlf=false", "add", ".gitattributes", "license-link", "src", "public");
     git(root, "commit", "--quiet", "--message", "sources");
-    git(root, "tag", "v1.2.3");
 
-    const places: Record<string, string>[] = [];
+    const places: { cwd: string; files: Record<string, string> }[] = [];
     const entry = (cwd: string) => {
-      if (cwd !== root) places.push(sourceFiles(cwd));
+      places.push({ cwd, files: sourceFiles(cwd) });
       return "export default {};\n";
     };
-    for (const options of [[], ["--no-tag-check"]]) {
-      await runBundle(["--out", await temporaryDirectory(), ...options], dependencies(root, { entry }));
-    }
+    await runBundle(["--out", await temporaryDirectory()], dependencies(root, { entry }));
     expect(places).toHaveLength(2);
-    expect(places[0]).toEqual(places[1]);
-    const { ".dev.vars": _devVars, ...placed } = places[0]!;
+    // 深さも違えば、写しから node_modules までの相対パスが混ざっても差が出る。
+    expect(places[0]!.cwd.split("/").length).not.toBe(places[1]!.cwd.split("/").length);
+    const [placed, rebuilt] = places.map(({ files: { ".dev.vars": _devVars, ...files } }) => files);
     expect(placed).toEqual(sourceFiles(root));
+    expect(rebuilt).toEqual(placed);
     expect(placed).toMatchObject({
       "license-link": "symlink LICENSE",
       "LICENSE": `file - ${sha256("MIT License\n")}`,
@@ -546,25 +517,54 @@ describe("bundle script", () => {
     });
   });
 
-  it("requires a matching tag on HEAD and a clean tree unless the check is disabled", async () => {
-    const root = await repository();
-    const commit = git(root, "rev-parse", "HEAD");
-    expect(() => readSource(root, "1.2.3", true)).toThrow("タグ v1.2.3 がありません");
-    git(root, "tag", "v1.2.3");
-    expect(readSource(root, "1.2.3", true)).toEqual({ tag: "v1.2.3", commit });
+  it("looks only at its own directory when that is not the top of the Git repository", async () => {
+    const root = await repository("pocket");
+    const top = dirname(root);
+    await writeFile(join(top, "README.md"), "top\n");
+    // 中と外に同じ相対パスのファイルを置き、取り違えれば分かるようにする。
+    await writeFile(join(top, "LICENSE"), "License of the top\n");
+    git(top, "add", "README.md", "LICENSE");
+    git(top, "commit", "--quiet", "--message", "top");
+    const manifest = async () => readFile(join((await build(root)).out, "bunri-pocket-deploy-v1.2.3", "manifest.json"), "utf8");
+    const committed = await manifest();
 
-    await writeFile(join(root, "untracked.txt"), "");
-    expect(() => readSource(root, "1.2.3", true)).toThrow("commit していない変更");
-    await rm(join(root, "untracked.txt"));
+    await writeFile(join(top, "README.md"), "changed\n");
+    await writeFile(join(top, "LICENSE"), "changed outside\n");
+    await writeFile(join(top, "untracked.txt"), "");
+    expect(await manifest()).toBe(committed);
+
+    await writeFile(join(root, "LICENSE"), "changed inside\n");
+    // 外に同じ相対パスの変更が無いファイル。最上位からのパスのまま比べると、変更があると分からずに失敗する。
+    await writeFile(join(root, "public", "index.html"), "changed only inside\n");
+    await writeFile(join(root, "public", "added.js"), "added\n");
+    git(root, "add", "public/added.js");
+    const files = await readBundle(join((await build(root)).out, "bunri-pocket-deploy-v1.2.3"));
+    expect(text(files.get("LICENSE"))).toBe("changed inside\n");
+    expect(text(files.get("public/index.html"))).toBe("changed only inside\n");
+    expect(text(files.get("public/added.js"))).toBe("added\n");
+    expect([...files.keys()].sort()).toEqual(["LICENSE", "index.js", "manifest.json", "public/added.js", "public/index.html", "wrangler.jsonc"]);
+
+    // 外の変更は作っている間に起きても無関係で、中の変更は root からのパスで示す。
+    const change = (path: string) => {
+      let calls = 0;
+      return { stderr: () => { if (++calls === 3) writeFileSync(path, "changed again\n"); return ""; } };
+    };
+    await runBundle(["--out", await temporaryDirectory()], dependencies(root, change(join(top, "LICENSE"))));
+    await expect(runBundle(["--out", await temporaryDirectory()], dependencies(root, change(join(root, "LICENSE"))))).rejects.toThrow(/変わったファイル: LICENSE$/);
+  });
+
+  it("finds converted bytes when it is not at the top of the Git repository", async () => {
+    const root = await repository("pocket");
+    const top = dirname(root);
+    await writeFile(join(top, "LICENSE"), "License of the top\n");
+    git(top, "add", "LICENSE");
+    git(top, "commit", "--quiet", "--message", "top");
+    git(root, "update-index", "--assume-unchanged", "LICENSE");
     await writeFile(join(root, "LICENSE"), "changed\n");
-    expect(() => readSource(root, "1.2.3", true)).toThrow("commit していない変更");
-    const out = await temporaryDirectory();
-    await expect(runBundle(["--out", out], dependencies(root))).rejects.toThrow("commit していない変更");
-    expect(await readdir(out)).toEqual([]);
-
-    git(root, "commit", "--quiet", "--all", "--message", "change");
-    expect(() => readSource(root, "1.2.3", true)).toThrow("HEAD を指していません");
-    expect(readSource(root, "1.2.3", false)).toEqual({ tag: null, commit: git(root, "rev-parse", "HEAD") });
+    await expect(build(root)).rejects.toThrow("commit のバイト列と違います: LICENSE\n");
+    // 外の同じ相対パスに未 commit の変更があっても、見逃さない。
+    await writeFile(join(top, "LICENSE"), "changed outside\n");
+    await expect(build(root)).rejects.toThrow("commit のバイト列と違います: LICENSE\n");
   });
 
   it("rejects a tree whose bytes differ from the commit even when Git reports it clean", async () => {
@@ -572,32 +572,27 @@ describe("bundle script", () => {
     await symlink("LICENSE", join(root, "license-link"));
     git(root, "add", "license-link");
     git(root, "commit", "--quiet", "--message", "link");
-    git(root, "tag", "v1.2.3");
-    expect(readSource(root, "1.2.3", true).tag).toBe("v1.2.3");
+    await build(root);
 
     const clone = join(await temporaryDirectory(), "clone");
     git(root, "clone", "--quiet", "--config", "core.autocrlf=true", root, clone);
     expect(await readFile(join(clone, "LICENSE"), "utf8")).toBe("MIT License\r\n");
     expect(git(clone, "status", "--porcelain")).toBe("");
     const out = await temporaryDirectory();
-    for (const options of [[], ["--no-tag-check"]]) {
-      const failure = runBundle(["--out", out, ...options], dependencies(clone));
-      await expect(failure).rejects.toThrow(/commit のバイト列と違います: .*LICENSE/);
-      await expect(failure).rejects.toThrow("改行の自動変換");
-      expect(await readdir(out)).toEqual([]);
-    }
+    const failure = runBundle(["--out", out], dependencies(clone));
+    await expect(failure).rejects.toThrow(/commit のバイト列と違います: .*LICENSE/);
+    await expect(failure).rejects.toThrow("改行の自動変換");
+    expect(await readdir(out)).toEqual([]);
     // 未 commit の変更があるファイルだけを除き、ほかの変換は見つける。
     await writeFile(join(clone, "LICENSE"), "changed\r\n");
-    expect(() => readSource(clone, "1.2.3", false)).toThrow(/commit のバイト列と違います: (?!.*LICENSE).*public\/index\.html/);
+    await expect(build(clone)).rejects.toThrow(/commit のバイト列と違います: (?!.*LICENSE).*public\/index\.html/);
 
     git(root, "update-index", "--assume-unchanged", "LICENSE");
     await writeFile(join(root, "LICENSE"), "changed\n");
-    for (const tagCheck of [true, false]) {
-      expect(() => readSource(root, "1.2.3", tagCheck)).toThrow("commit のバイト列と違います: LICENSE\n");
-    }
+    await expect(build(root)).rejects.toThrow("commit のバイト列と違います: LICENSE\n");
   });
 
-  it("builds from uncommitted changes when the tag check is disabled", async () => {
+  it("builds from uncommitted changes", async () => {
     const root = await repository();
     for (const name of ["deleted", "staged-deleted", "old-name", "unstaged-old-name"]) await writeFile(join(root, "src", `${name}.ts`), `// ${name}\n`);
     git(root, "add", "src");
@@ -617,55 +612,77 @@ describe("bundle script", () => {
     expect(text(files.get("LICENSE"))).toBe("unstaged\n");
     expect(text(files.get("public/index.html"))).toBe("staged\n");
     expect(text(files.get("public/日本語 名.js"))).toBe("added\n");
-    expect(JSON.parse(text(files.get("manifest.json"))).source).toEqual({ tag: null, commit: git(root, "rev-parse", "HEAD") });
   });
 
-  it.each<[string, boolean]>([
-    ["left rewritten", false],
-    ["put back during the last dry-run", true],
-  ])("writes nothing with the tag check when a tracked asset is rewritten during the first dry-run and %s", async (_label, putBack) => {
+  it("can take in a change that is put back before the build ends, which --check finds", async () => {
     const root = await repository();
-    git(root, "tag", "v1.2.3");
     const asset = join(root, "public", "index.html");
     const committed = readFileSync(asset);
-    const out = await temporaryDirectory();
-    const calls: string[][] = [];
+    // 始めの検査の後、1 回目の写しを作る前に書き換える。
+    disk.beforeCopy = () => { writeFileSync(asset, "rewritten\n"); };
+    let calls = 0;
     const fake = {
-      stderr: (args: string[]) => {
-        const call = calls.push(args);
-        if (call === 1) writeFileSync(asset, "rewritten\n");
-        // 3 回目は作り直しの dry-run。その後は、元の場所のファイルを読まない。
-        if (call === 3 && putBack) writeFileSync(asset, committed);
+      stderr: () => {
+        // 3 回目は作り直しの dry-run。2 回目の写しはもう有り、この後に残るのは、始めと同じかを確かめる検査だけ。
+        if (++calls === 3) writeFileSync(asset, committed);
         return "";
       },
     };
-    const failure = runBundle(["--out", out], dependencies(root, fake));
-    // 作り直しは commit の中身から行うため、書き換えた中身で作ったものとは一致しない。
-    await expect(failure).rejects.toThrow("別の場所で作り直すと、一式が一致しません: public/index.html、manifest.json");
-    await expect(failure).rejects.toThrow("作っている間に作業ツリーのファイルを変えたときは、変更が終わってから、もう一度実行します");
-    expect(calls).toHaveLength(3);
-    expect(await readdir(out)).toEqual([]);
-    // 元へ戻した後の作業ツリーは、始めと同じ検査に通る。書き出しの直前の検査だけでは、この変更を見つけられない。
-    if (putBack) expect(readSource(root, "1.2.3", true)).toEqual({ tag: "v1.2.3", commit: git(root, "rev-parse", "HEAD") });
-  });
-
-  it("writes nothing with the tag check when Git shows another commit's files in place of the tagged commit", async () => {
-    const root = await repository();
-    git(root, "tag", "v1.2.3");
-    const tagged = git(root, "rev-parse", "HEAD");
-    await writeFile(join(root, "public", "index.html"), "replaced\n");
-    git(root, "commit", "--quiet", "--all", "--message", "replaced");
-    // タグの commit を読むと、差し替え先の commit が返るようにする。HEAD とタグは元の commit を指し、作業ツリーは差し替え先の中身のまま。
-    git(root, "replace", tagged, "HEAD");
-    git(root, "reset", "--quiet", "--soft", tagged);
-    expect(readSource(root, "1.2.3", true)).toEqual({ tag: "v1.2.3", commit: tagged });
-
     const out = await temporaryDirectory();
-    await expect(runBundle(["--out", out], dependencies(root))).rejects.toThrow("別の場所で作り直すと、一式が一致しません: public/index.html、manifest.json");
+    await runBundle(["--out", out], dependencies(root, fake));
+    disk.beforeCopy = undefined;
+    const directory = join(out, "bunri-pocket-deploy-v1.2.3");
+    expect(await readFile(join(directory, "public", "index.html"), "utf8")).toBe("rewritten\n");
+    await expect(runBundle(["--check", directory], dependencies(root))).rejects.toThrow("- 中身が違うファイル: public/index.html");
+  });
+
+  it("writes nothing when a change between the two builds is put back before the build ends", async () => {
+    const root = await repository();
+    const asset = join(root, "public", "index.html");
+    const committed = readFileSync(asset);
+    let calls = 0;
+    const fake = {
+      stderr: () => {
+        calls += 1;
+        if (calls === 1) writeFileSync(asset, "rewritten\n");
+        if (calls === 3) writeFileSync(asset, committed);
+        return "";
+      },
+    };
+    const out = await temporaryDirectory();
+    await expect(runBundle(["--out", out], dependencies(root, fake))).rejects.toThrow("一致しません: manifest.json、public/index.html\n");
+    expect(calls).toBe(3);
     expect(await readdir(out)).toEqual([]);
   });
 
-  it("writes nothing without the tag check when a tracked asset is rewritten during the first dry-run", async () => {
+  it.each([
+    ["--out", "the top of the Git repository", ""],
+    ["--out", "a directory in it", "pocket"],
+    ["--check", "the top of the Git repository", ""],
+    ["--check", "a directory in it", "pocket"],
+  ])("leaves every file, directory and the Git index untouched with %s at %s", async (option, _label, place) => {
+    const root = await repository(place);
+    const top = place === "" ? root : dirname(root);
+    const { out } = await build(root);
+    // 前から有る作業用のディレクトリ(空)と、中身は同じで更新時刻だけが変わった追跡ファイル。
+    mkdirSync(join(root, ".wrangler", "tmp", "old"), { recursive: true });
+    writeFileSync(join(root, ".dev.vars"), "PASSWORD_PEPPER=local-secret-value\n");
+    utimesSync(join(root, "LICENSE"), 1_600_000_000, 1_600_000_000);
+    const before = everything(top);
+    expect(before).toMatchObject({ [join(place, ".wrangler/tmp/old")]: "directory" });
+    expect(before).toHaveProperty([".git/index"]);
+
+    const cwds: string[] = [];
+    const entry = (cwd: string) => { cwds.push(cwd); return "export default {};\n"; };
+    const target = option === "--out" ? await temporaryDirectory() : join(out, "bunri-pocket-deploy-v1.2.3");
+    await runBundle([option, target], dependencies(root, { entry }));
+    expect(everything(top)).toEqual(before);
+    // 1 回目も 2 回目も、元の場所ではない別々の場所で作る。
+    expect(cwds).toHaveLength(2);
+    expect(new Set([...cwds, root]).size).toBe(3);
+  });
+
+  it("writes nothing when a tracked asset is rewritten during the first dry-run", async () => {
     const root = await repository();
     const out = await temporaryDirectory();
     const calls: string[][] = [];
@@ -675,33 +692,30 @@ describe("bundle script", () => {
         return "";
       },
     };
-    const failure = runBundle(["--out", out, "--no-tag-check"], dependencies(root, fake));
+    const failure = runBundle(["--out", out], dependencies(root, fake));
     await expect(failure).rejects.toThrow("一式を作っている間にリポジトリの状態が変わったため、何も書き出していません");
     await expect(failure).rejects.toThrow("変わったファイル: public/index.html");
-    // 作り直しには作業ツリーの写しを使うため、書き換えた後の中身で比較までは通る。止めるのは、書き出しの直前の検査。
+    // 2 回目の写しには書き換えた後の中身が入る。2 回の差より先に、ソースが変わったことを知らせる。
     expect(calls).toHaveLength(3);
     expect(await readdir(out)).toEqual([]);
   });
 
-  it.each<[string, string[], (root: string) => void, string]>([
-    ["HEAD moves", ["--no-tag-check"], (root) => { git(root, "commit", "--quiet", "--allow-empty", "--message", "next"); }, "HEAD の commit が、始めに確かめたものと違います"],
-    ["a file with uncommitted changes changes again", ["--no-tag-check"], (root) => { writeFileSync(join(root, "LICENSE"), "changed again\n"); }, "変わったファイル: LICENSE"],
-    ["a file with uncommitted changes is deleted", ["--no-tag-check"], (root) => { rmSync(join(root, "LICENSE")); }, "変わったファイル: LICENSE"],
-    ["HEAD moves away from the tag", [], (root) => { git(root, "commit", "--quiet", "--allow-empty", "--message", "next"); }, "タグ v1.2.3 が HEAD を指していません"],
-    ["HEAD and the tag move together", [], (root) => {
-      git(root, "commit", "--quiet", "--allow-empty", "--message", "next");
-      git(root, "tag", "--force", "v1.2.3");
-    }, "HEAD の commit が、始めに確かめたものと違います"],
-    ["an untracked file appears", [], (root) => { writeFileSync(join(root, "untracked.txt"), ""); }, "作業ツリーに commit していない変更があります"],
-  ])("writes nothing when %s after the last dry-run", async (_label, options, change, reason) => {
+  it.each<[string, (root: string) => void, string]>([
+    ["HEAD moves", (root) => { git(root, "commit", "--quiet", "--allow-empty", "--message", "next"); }, "HEAD の commit が、始めに確かめたものと違います"],
+    ["a file with uncommitted changes changes again", (root) => { writeFileSync(join(root, "LICENSE"), "changed again\n"); }, "変わったファイル: LICENSE"],
+    ["a file with uncommitted changes is deleted", (root) => { rmSync(join(root, "LICENSE")); }, "変わったファイル: LICENSE"],
+    ["a file is changed in a way Git does not report", (root) => {
+      git(root, "update-index", "--assume-unchanged", "src/index.ts");
+      writeFileSync(join(root, "src", "index.ts"), "changed\n");
+    }, "commit のバイト列と違います: src/index.ts"],
+  ])("writes nothing when %s after the last dry-run", async (_label, change, reason) => {
     const root = await repository();
-    if (options.length === 0) git(root, "tag", "v1.2.3");
-    else await writeFile(join(root, "LICENSE"), "changed\n");
+    await writeFile(join(root, "LICENSE"), "changed\n");
     const out = await temporaryDirectory();
     let calls = 0;
-    // 3 回目は作り直しの dry-run。その後は、元の場所のファイルを読まない。
+    // 3 回目は作り直しの dry-run。2 回目の写しはもう有る。
     const fake = { stderr: () => { if (++calls === 3) change(root); return ""; } };
-    const failure = runBundle(["--out", out, ...options], dependencies(root, fake));
+    const failure = runBundle(["--out", out], dependencies(root, fake));
     await expect(failure).rejects.toThrow("一式を作っている間にリポジトリの状態が変わったため、何も書き出していません");
     await expect(failure).rejects.toThrow(reason);
     expect(calls).toBe(3);
@@ -728,14 +742,9 @@ describe("bundle script", () => {
     await writeFile(join(root, "public", "added.js"), "added\n");
     git(root, "add", "public/added.js");
     git(root, "commit", "--quiet", "--message", "added");
-    git(root, "tag", "v1.2.3");
     const commit = git(root, "rev-parse", "HEAD");
-    for (const [options, tag] of [[[], "v1.2.3"], [["--no-tag-check"], null]] as const) {
-      const { out } = await build(root, [...options]);
-      const files = await readBundle(join(out, "bunri-pocket-deploy-v1.2.3"));
-      expect([...files.keys()]).toContain("public/added.js");
-      expect(JSON.parse(text(files.get("manifest.json"))).source).toEqual({ tag, commit });
-    }
+    const { out } = await build(root);
+    expect([...(await readBundle(join(out, "bunri-pocket-deploy-v1.2.3"))).keys()]).toContain("public/added.js");
 
     vi.unstubAllEnvs();
     expect(git(other, "rev-parse", "HEAD")).not.toBe(commit);
@@ -750,7 +759,8 @@ describe("bundle script", () => {
       "GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE",
     ];
     const environment = Object.fromEntries([...names, "PATH", "HOME", "GIT_CONFIG_GLOBAL"].map((name) => [name, "value"]));
-    expect(gitEnvironment(environment)).toEqual({ PATH: "value", HOME: "value", GIT_CONFIG_GLOBAL: "value" });
+    expect(gitEnvironment(environment)).toEqual({ PATH: "value", HOME: "value", GIT_CONFIG_GLOBAL: "value", GIT_OPTIONAL_LOCKS: "0" });
+    expect(gitEnvironment({ GIT_OPTIONAL_LOCKS: "1" })).toEqual({ GIT_OPTIONAL_LOCKS: "0" });
     expect(environment.GIT_DIR).toBe("value");
   });
 
@@ -793,20 +803,13 @@ process.stdout.write(${JSON.stringify(DRY_RUN_OUTPUT)});
     vi.stubEnv("WRANGLER_WRITE_LOGS", "true");
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const out = await temporaryDirectory();
-    expect(await main(["--out", out, "--no-tag-check"], root)).toBe(0);
+    expect(await main(["--out", out], root)).toBe(0);
     expect(await main(["--verify", join(out, "bunri-pocket-deploy-v1.2.3")], root)).toBe(0);
 
     const environments = (await readFile(record, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Record<string, string>);
     // Worker 本体のビルド、一式の写し、作り直し、--verify の写し。
     expect(environments).toHaveLength(4);
     for (const environment of environments) expect(environment.WRANGLER_WRITE_LOGS).toBe("false");
-  });
-
-  it("records the tag when an annotated tag matches", async () => {
-    const root = await repository();
-    git(root, "tag", "--annotate", "--message", "release", "v1.2.3");
-    const { out } = await build(root, []);
-    expect(JSON.parse(await readFile(join(out, "bunri-pocket-deploy-v1.2.3", "manifest.json"), "utf8")).source.tag).toBe("v1.2.3");
   });
 
   it.each<[string, Partial<FakeWrangler>, string]>([
@@ -817,7 +820,7 @@ process.stdout.write(${JSON.stringify(DRY_RUN_OUTPUT)});
     const root = await repository();
     await writeFile(join(root, ".dev.vars"), "PASSWORD_PEPPER=local-secret-value\n");
     const out = await temporaryDirectory();
-    await expect(runBundle(["--out", out, "--no-tag-check"], dependencies(root, fake))).rejects.toThrow(message);
+    await expect(runBundle(["--out", out], dependencies(root, fake))).rejects.toThrow(message);
     expect(await readdir(out)).toEqual([]);
   });
 
@@ -842,7 +845,7 @@ process.stdout.write(${JSON.stringify(DRY_RUN_OUTPUT)});
 
     await writeFile(join(root, "wrangler.jsonc"), serializeJson({ ...repositoryConfig(), ...change }));
     const out = await temporaryDirectory();
-    const messages = [await failure(["--out", out, "--no-tag-check"])];
+    const messages = [await failure(["--out", out])];
     expect(await readdir(out)).toEqual([]);
 
     const directory = await writeFiles(withFile("wrangler.jsonc", serializeJson({ ...createDeployConfig(repositoryConfig()), ...change })));
@@ -866,7 +869,7 @@ process.stdout.write(${JSON.stringify(DRY_RUN_OUTPUT)});
     const calls: string[][] = [];
     const fake = { stderr: (args: string[]) => { calls.push(args); return ""; } };
     const out = await temporaryDirectory();
-    const error = await runBundle(["--out", out, "--no-tag-check"], dependencies(root, fake)).then(() => undefined, (reason: Error) => reason);
+    const error = await runBundle(["--out", out], dependencies(root, fake)).then(() => undefined, (reason: Error) => reason);
     expect(error?.message).toBe(`厳密な JSON として読めません: ${path}`);
     expect(error?.cause).toBeUndefined();
     expect(calls).toEqual([]);
@@ -898,7 +901,7 @@ process.stderr.write('[WARNING] local-secret-value\\n');`],
     vi.spyOn(console, "warn").mockImplementation(record);
     vi.spyOn(process.stdout, "write").mockImplementation(record);
     vi.spyOn(process.stderr, "write").mockImplementation(record);
-    const codes = [await main(["--out", out, "--no-tag-check"], root), await main(["--verify", directory], root)];
+    const codes = [await main(["--out", out], root), await main(["--verify", directory], root)];
     vi.restoreAllMocks();
 
     expect(codes).toEqual([1, 1]);
@@ -931,7 +934,6 @@ process.stderr.write('[WARNING] local-secret-value\\n');`],
     await writeFile(join(root, "public", ".env.local"), "TOKEN=local-secret-value\n");
     git(root, "add", "public/.env.local");
     git(root, "commit", "--quiet", "--message", "env");
-    git(root, "tag", "v1.2.3");
     const calls: string[][] = [];
     const fake = { stderr: (args: string[]) => { calls.push(args); return ""; } };
     const failure = (args: string[]) => runBundle(args, dependencies(root, fake)).then(() => "", (error: Error) => error.message);
@@ -942,7 +944,7 @@ process.stderr.write('[WARNING] local-secret-value\\n');`],
     const out = await temporaryDirectory();
     const messages = [
       await failure(["--out", out]),
-      await failure(["--out", out, "--no-tag-check"]),
+      await failure(["--check", await writeFiles(bundle)]),
       await failure(["--verify", await writeFiles(bundle)]),
     ];
     expect(messages).toEqual([
@@ -954,7 +956,7 @@ process.stderr.write('[WARNING] local-secret-value\\n');`],
     expect(await readdir(out)).toEqual([]);
   });
 
-  it("does not copy local secret files when rebuilding elsewhere", async () => {
+  it("copies no local secret files, and gives each build different made-up values", async () => {
     const root = await repository();
     const secretFiles = [
       ".env", ".env.local", ".env.production.local", ".dev.vars", ".dev.vars.staging", "src/.env",
@@ -964,76 +966,69 @@ process.stderr.write('[WARNING] local-secret-value\\n');`],
     git(root, "add", "--force", ".env", ".dev.vars.staging");
     const copies: { files: string[]; devVars: string }[] = [];
     const entry = (cwd: string) => {
-      if (cwd !== root) {
-        const files = [...readdirSync(cwd), ...readdirSync(join(cwd, "src")).map((name) => `src/${name}`)];
-        copies.push({
-          files: files.filter((path) => /\.(env|dev\.vars)/.test(path)).sort(),
-          devVars: readFileSync(join(cwd, ".dev.vars"), "utf8"),
-        });
-      }
+      const files = [...readdirSync(cwd), ...readdirSync(join(cwd, "src")).map((name) => `src/${name}`)];
+      copies.push({
+        files: files.filter((path) => /\.(env|dev\.vars)/.test(path)).sort(),
+        devVars: readFileSync(join(cwd, ".dev.vars"), "utf8"),
+      });
       return "export default {};\n";
     };
-    await runBundle(["--out", await temporaryDirectory(), "--no-tag-check"], dependencies(root, { entry }));
-    expect(copies).toEqual([{
+    await runBundle(["--out", await temporaryDirectory()], dependencies(root, { entry }));
+    expect(copies).toEqual(["first-build", "second-build"].map((value) => ({
       files: [".dev.vars"],
-      devVars: "SETUP_TOKEN_HASH=reproducibility-check\nPASSWORD_PEPPER=reproducibility-check\nSESSION_HMAC_KEY=reproducibility-check\n",
-    }]);
+      devVars: `SETUP_TOKEN_HASH=${value}\nPASSWORD_PEPPER=${value}\nSESSION_HMAC_KEY=${value}\n`,
+    })));
+  });
+
+  it("names a file that cannot be put into the bundle by its path in the repository", async () => {
+    const root = await repository();
+    await rm(join(root, "LICENSE"));
+    await expect(build(root)).rejects.toThrow(/^通常のファイルがありません: LICENSE$/);
+    await symlink("package.json", join(root, "LICENSE"));
+    await expect(build(root)).rejects.toThrow(/^通常のファイルがありません: LICENSE$/);
   });
 
   it("writes nothing when the dry-run of the finished bundle warns", async () => {
     const root = await repository();
     const out = await temporaryDirectory();
     const fake = { stderr: (args: string[]) => (args.includes("--name") ? "[WARNING] Something\n" : "") };
-    await expect(runBundle(["--out", out, "--no-tag-check"], dependencies(root, fake))).rejects.toThrow("一式の写しでの dry-run");
+    await expect(runBundle(["--out", out], dependencies(root, fake))).rejects.toThrow("一式の写しでの dry-run");
     expect(await readdir(out)).toEqual([]);
   });
 
-  it("writes nothing when the archive cannot be assembled", async () => {
-    const root = await repository();
-    const path = `public/${"a".repeat(100)}.js`;
-    await writeFile(join(root, path), "");
-    git(root, "add", path);
-    const out = await temporaryDirectory();
-    await expect(runBundle(["--out", out, "--no-tag-check"], dependencies(root))).rejects.toThrow("パスが長すぎて");
-    expect(await readdir(out)).toEqual([]);
-  });
-
-  it.each([
-    ["a file of the bundle", "bunri-pocket-deploy-v1.2.3/public/index.html"],
-    ["the archive", "bunri-pocket-deploy-v1.2.3.tar.gz"],
-  ])("removes what it wrote when writing %s fails, and can be run again", async (_label, path) => {
+  it("removes what it wrote when writing a file of the bundle fails, and can be run again", async () => {
     const root = await repository();
     const existing = await temporaryDirectory();
     await writeFile(join(existing, "keep.txt"), "keep");
     const created = join(await temporaryDirectory(), "nested", "out");
     for (const [out, kept] of [[existing, ["keep.txt"]], [created, []]] as const) {
-      const run = () => runBundle(["--out", out, "--no-tag-check"], dependencies(root));
-      disk.fullAt = path;
+      const run = () => runBundle(["--out", out], dependencies(root));
+      disk.fullAt = "bunri-pocket-deploy-v1.2.3/public/index.html";
       await expect(run()).rejects.toThrow("ENOSPC: no space left on device");
       expect(await readdir(out)).toEqual(kept);
 
       disk.fullAt = undefined;
       await run();
       await runBundle(["--verify", join(out, "bunri-pocket-deploy-v1.2.3")], dependencies(root));
-      expect((await readdir(out)).sort()).toEqual(["bunri-pocket-deploy-v1.2.3", "bunri-pocket-deploy-v1.2.3.tar.gz", ...kept]);
+      expect((await readdir(out)).sort()).toEqual(["bunri-pocket-deploy-v1.2.3", ...kept]);
     }
   });
 
-  it.each(["bunri-pocket-deploy-v1.2.3", "bunri-pocket-deploy-v1.2.3.tar.gz"])("leaves nothing under the final names when moving %s into place fails, and can be run again", async (name) => {
+  it("leaves nothing under the final name when moving the bundle into place fails, and can be run again", async () => {
     const root = await repository();
     const out = await temporaryDirectory();
-    const run = () => runBundle(["--out", out, "--no-tag-check"], dependencies(root));
-    disk.failRenameTo = join(out, name);
+    const run = () => runBundle(["--out", out], dependencies(root));
+    disk.failRenameTo = join(out, "bunri-pocket-deploy-v1.2.3");
     await expect(run()).rejects.toThrow("EIO: i/o error, rename");
     expect(await readdir(out)).toEqual([]);
 
     disk.failRenameTo = undefined;
     await run();
     await runBundle(["--verify", join(out, "bunri-pocket-deploy-v1.2.3")], dependencies(root));
-    expect((await readdir(out)).sort()).toEqual(["bunri-pocket-deploy-v1.2.3", "bunri-pocket-deploy-v1.2.3.tar.gz"]);
+    expect(await readdir(out)).toEqual(["bunri-pocket-deploy-v1.2.3"]);
   });
 
-  it("writes everything under a temporary name first, so an interrupted run leaves nothing under the final names and can be run again", async () => {
+  it("writes everything under a temporary name first, so an interrupted run leaves nothing under the final name and can be run again", async () => {
     const root = await repository();
     const out = await temporaryDirectory();
     // 書き出しの途中で中断された実行が残すもの。
@@ -1044,24 +1039,25 @@ process.stderr.write('[WARNING] local-secret-value\\n');`],
     // 出力先への書き込みのたびに、その時点で出力先に有る名前を控える。
     const seen: string[][] = [];
     disk.beforeWrite = (path) => { if (path.startsWith(`${out}/`)) seen.push(readdirSync(out)); };
-    await runBundle(["--out", out, "--no-tag-check"], dependencies(root));
+    await runBundle(["--out", out], dependencies(root));
     disk.beforeWrite = undefined;
 
-    // 一式の 5 つのファイルと固めたものを書く間、出力先に有るのは一時名のものだけ。
-    expect(seen).toHaveLength(6);
+    // 一式の 5 つのファイルを書く間、出力先に有るのは一時名のものだけ。
+    expect(seen).toHaveLength(5);
     for (const names of seen) {
       expect(names).toHaveLength(2);
       for (const name of names) expect(name).toMatch(/^\.bunri-pocket-deploy-v1\.2\.3\.tmp-/);
     }
-    expect((await readdir(out)).sort()).toEqual([leftover, "bunri-pocket-deploy-v1.2.3", "bunri-pocket-deploy-v1.2.3.tar.gz"]);
+    expect((await readdir(out)).sort()).toEqual([leftover, "bunri-pocket-deploy-v1.2.3"]);
     expect(await readFile(join(out, leftover, "bunri-pocket-deploy-v1.2.3", "index.js"), "utf8")).toBe("partial");
     await runBundle(["--verify", join(out, "bunri-pocket-deploy-v1.2.3")], dependencies(root));
   });
 
-  it.each(["bunri-pocket-deploy-v1.2.3", "bunri-pocket-deploy-v1.2.3.tar.gz"])("keeps %s when something else creates it during the build", async (name) => {
+  it("keeps the final name when something else creates it during the build", async () => {
     const root = await repository();
     const out = await temporaryDirectory();
-    const other = name.endsWith(".tar.gz") ? join(out, name) : join(out, name, "other.txt");
+    const name = "bunri-pocket-deploy-v1.2.3";
+    const other = join(out, name, "other.txt");
     const fake = {
       stderr: () => {
         mkdirSync(dirname(other), { recursive: true });
@@ -1069,7 +1065,7 @@ process.stderr.write('[WARNING] local-secret-value\\n');`],
         return "";
       },
     };
-    await expect(runBundle(["--out", out, "--no-tag-check"], dependencies(root, fake))).rejects.toThrow(`既にあるため、上書きしません: ${join(out, name)}`);
+    await expect(runBundle(["--out", out], dependencies(root, fake))).rejects.toThrow(`既にあるため、上書きしません: ${join(out, name)}`);
     expect(await readdir(out)).toEqual([name]);
     expect(await readFile(other, "utf8")).toBe("other");
   });
@@ -1077,7 +1073,7 @@ process.stderr.write('[WARNING] local-secret-value\\n');`],
   it("never overwrites an existing bundle", async () => {
     const root = await repository();
     const { out } = await build(root);
-    await expect(runBundle(["--out", out, "--no-tag-check"], dependencies(root))).rejects.toThrow("上書きしません");
+    await expect(runBundle(["--out", out], dependencies(root))).rejects.toThrow("上書きしません");
   });
 
   it("requires the installed wrangler to match package.json and the verified bundle", async () => {
@@ -1108,6 +1104,75 @@ process.stderr.write('[WARNING] local-secret-value\\n');`],
     await mkdir(join(directory, "empty"));
     await expect(verify()).rejects.toThrow("空のディレクトリがあります: empty");
   });
+
+  describe("--check", () => {
+    /** 一式を作り、change で変えてから比べる。結果の文言を返し、作業用の場所の外に何も書いていないことを確かめる。 */
+    async function checkBundle(change: (directory: string) => Promise<unknown> = async () => undefined): Promise<{ code: number; message: string }> {
+      const root = await repository();
+      const directory = join((await build(root)).out, "bunri-pocket-deploy-v1.2.3");
+      await change(directory);
+      const place = dirname(directory);
+      const before = [everything(place), everything(root)];
+      const written: string[] = [];
+      disk.beforeWrite = (path) => { written.push(path); };
+      const output: string[] = [];
+      const result = await runBundle(["--check", directory], dependencies(root, {}, output))
+        .then(() => ({ code: 0, message: output.join("\n") }), (error: Error) => ({ code: 1, message: error.message }));
+      disk.beforeWrite = undefined;
+      expect([everything(place), everything(root)]).toEqual(before);
+      const workspace = join(await realpath(tmpdir()), "bunri-pocket-bundle-");
+      expect(written.filter((path) => !path.startsWith(workspace))).toEqual([]);
+      return result;
+    }
+
+    it("accepts the bundle built from the same source", async () => {
+      const { code, message } = await checkBundle();
+      expect(code).toBe(0);
+      expect(message).toContain("入っている一式は、今のソースから作ったものと同じです");
+      expect(message).toMatch(/manifest\.json の SHA-256: [0-9a-f]{64}/);
+    });
+
+    it.each<[string, (directory: string) => Promise<unknown>, string[]]>([
+      ["a changed file", (directory) => writeFile(join(directory, "public", "index.html"), "<!doctype htmL>\n"), ["- 中身が違うファイル: public/index.html"]],
+      ["an extra file", (directory) => writeFile(join(directory, "public", "extra.js"), ""), ["- 余分なファイル: public/extra.js"]],
+      ["a missing file", (directory) => rm(join(directory, "LICENSE")), ["- 足りないファイル: LICENSE"]],
+      ["several differences", async (directory) => {
+        await writeFile(join(directory, "manifest.json"), "{}\n");
+        await rename(join(directory, "index.js"), join(directory, "main.js"));
+      }, ["- 足りないファイル: index.js", "- 余分なファイル: main.js", "- 中身が違うファイル: manifest.json"]],
+      ["a directory left empty", (directory) => rm(join(directory, "public", "index.html")), ["- 足りないファイル: public/index.html", "- 空のディレクトリ: public"]],
+      ["an extra empty directory, with every file the same", (directory) => mkdir(join(directory, "public", "empty")), ["- 空のディレクトリ: public/empty"]],
+      ["an empty bundle directory", async (directory) => { await rm(directory, { recursive: true }); await mkdir(directory); }, [
+        "- 足りないファイル: LICENSE", "- 足りないファイル: index.js", "- 足りないファイル: manifest.json",
+        "- 足りないファイル: public/index.html", "- 足りないファイル: wrangler.jsonc", "- 空のディレクトリ: .",
+      ]],
+    ])("names %s and tells how to rebuild", async (_label, change, lines) => {
+      const { code, message } = await checkBundle(change);
+      expect(code).toBe(1);
+      expect(message.split("\n").filter((line) => line.startsWith("- "))).toEqual(lines);
+      expect(message).toContain("make pocket-bundle を実行して commit します");
+    });
+
+    it.each<[string, (directory: string) => Promise<unknown>]>([
+      ["is missing", (directory) => rm(directory, { recursive: true })],
+      ["is a file", async (directory) => { await rm(directory, { recursive: true }); await writeFile(directory, ""); }],
+    ])("fails when the bundle directory %s", async (_label, change) => {
+      const { code, message } = await checkBundle(change);
+      expect(code).toBe(1);
+      expect(message).toContain("一式のディレクトリがありません");
+      expect(message).toContain("make pocket-bundle を実行して commit します");
+    });
+
+    it("finds a source change that is not in the bundle, and stops with exit code 1", async () => {
+      const root = await repository();
+      const { out } = await build(root);
+      await writeFile(join(root, "public", "index.html"), "changed\n");
+      const directory = join(out, "bunri-pocket-deploy-v1.2.3");
+      await expect(runBundle(["--check", directory], dependencies(root))).rejects.toThrow("- 中身が違うファイル: public/index.html");
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      expect(await main(["--check", join(out, "missing")], root)).toBe(1);
+    });
+  });
 });
 
 interface FakeWrangler {
@@ -1126,6 +1191,8 @@ function dependencies(root: string, fake: Partial<FakeWrangler> = {}, output: st
       expect(args.slice(0, 3)).toEqual(["deploy", "--dry-run", "--env-file"]);
       expect(readFileSync(args[3]!, "utf8")).toBe("");
       expect(args.slice(4, 6)).toEqual(["--config", join(cwd, "wrangler.jsonc")]);
+      // 本物も、--outdir の有無によらず、config のあるディレクトリに作業用のディレクトリを作る。
+      mkdirSync(join(cwd, ".wrangler", "tmp", "deploy"), { recursive: true });
       if (args[6] === "--outdir") {
         const entry = fake.entry?.(cwd) ?? readFileSync(join(cwd, "src", "index.ts"), "utf8");
         mkdirSync(args[7]!, { recursive: true });
@@ -1149,15 +1216,17 @@ async function writeFiles(files: BundleFiles): Promise<string> {
   return directory;
 }
 
-async function build(root: string, options = ["--no-tag-check"]): Promise<{ out: string; output: string[] }> {
+async function build(root: string): Promise<{ out: string; output: string[] }> {
   const out = join(await temporaryDirectory(), "out");
   const output: string[] = [];
-  await runBundle(["--out", out, ...options], dependencies(root, {}, output));
+  await runBundle(["--out", out], dependencies(root, {}, output));
   return { out, output };
 }
 
-async function repository(): Promise<string> {
-  const root = join(await temporaryDirectory(), "repository");
+/** 確認用のリポジトリを作り、package.json のあるディレクトリを返す。place を渡すと、リポジトリの最上位の下のその名前の場所に置く。 */
+async function repository(place = ""): Promise<string> {
+  const top = join(await temporaryDirectory(), "repository");
+  const root = join(top, place);
   const files: Record<string, string> = {
     ".gitignore": "node_modules/\n.dev.vars\n",
     "LICENSE": "MIT License\n",
@@ -1171,7 +1240,7 @@ async function repository(): Promise<string> {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), content);
   }
-  git(root, "init", "--quiet");
+  git(top, "init", "--quiet");
   git(root, "add", ".gitignore", "LICENSE", "package.json", "public", "src", "wrangler.jsonc");
   git(root, "commit", "--quiet", "--message", "initial");
   return root;
@@ -1193,18 +1262,23 @@ function git(root: string, ...args: string[]): string {
   }).trim();
 }
 
-/** ソースを置いた場所の全ファイルの、種類、実行権限の有無、中身。node_modules と .git は除く。 */
-function sourceFiles(directory: string, prefix = ""): Record<string, string> {
+/** ディレクトリの中の全部のもの(空のディレクトリ、.git、node_modules も含む)の、種類、実行権限の有無、中身。 */
+function everything(directory: string, prefix = ""): Record<string, string> {
   const found: Record<string, string> = {};
   for (const name of readdirSync(join(directory, prefix))) {
     const path = prefix === "" ? name : `${prefix}/${name}`;
-    if (path === "node_modules" || path === ".git") continue;
     const stats = lstatSync(join(directory, path));
-    if (stats.isDirectory()) Object.assign(found, sourceFiles(directory, path));
+    if (stats.isDirectory()) Object.assign(found, { [path]: "directory" }, everything(directory, path));
     else if (stats.isSymbolicLink()) found[path] = `symlink ${readlinkSync(join(directory, path))}`;
     else found[path] = `file ${(stats.mode & 0o100) === 0 ? "-" : "x"} ${sha256(readFileSync(join(directory, path)))}`;
   }
   return found;
+}
+
+/** ソースを置いた場所の全ファイル。Git が数えないディレクトリと、node_modules、.git を除く。 */
+function sourceFiles(directory: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(everything(directory))
+    .filter(([path, content]) => content !== "directory" && !["node_modules", ".git"].includes(path.split("/")[0]!)));
 }
 
 function hashes(files: BundleFiles): Record<string, string> {

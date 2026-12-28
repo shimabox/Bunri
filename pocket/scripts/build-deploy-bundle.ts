@@ -1,15 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { copyFileSync, lstatSync, readFileSync, readlinkSync, statSync, utimesSync } from "node:fs";
 import { cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   bundleName,
   bundleProblems,
   createDeployConfig,
   createManifest,
-  createTarGz,
   dryRunProblems,
   isLocalSecretFile,
   matchBundledPackages,
@@ -18,14 +17,14 @@ import {
   serializeJson,
   sha256,
   type BundleFiles,
-  type BundleSource,
   type BundledPackage,
   type CommandResult,
   type ForbiddenText,
 } from "./lib/deploy-bundle";
 
 const USAGE = `使い方:
-  npm run bundle:deploy -- --out <ディレクトリ> [--no-tag-check]
+  npm run bundle:deploy -- --out <ディレクトリ>
+  npm run bundle:deploy -- --check <一式のディレクトリ>
   npm run bundle:deploy -- --verify <一式のディレクトリ>`;
 const WRANGLER_TIMEOUT_MS = 120_000;
 const DRY_RUN_HINT =
@@ -33,6 +32,7 @@ const DRY_RUN_HINT =
   "原因を調べるときは、npx wrangler deploy --dry-run を手で実行します(一式を調べるときは、一式の写しの中で実行します)";
 const CHANGED_DURING_BUILD =
   "一式を作っている間にリポジトリの状態が変わったため、何も書き出していません。変更が終わってから、もう一度実行します";
+const REBUILD_HINT = "リポジトリの根で make pocket-bundle を実行して commit します";
 /** Git の対象を cwd のリポジトリ以外に向けたり、その読み方を変えたりする環境変数(git rev-parse --local-env-vars の一覧)。 */
 const GIT_REPOSITORY_ENV = [
   "GIT_ALTERNATE_OBJECT_DIRECTORIES",
@@ -51,50 +51,41 @@ const GIT_REPOSITORY_ENV = [
   "GIT_SHALLOW_FILE",
   "GIT_COMMON_DIR",
 ];
-/** commit に記録されたオブジェクトそのものを読むための指定。refs/replace による差し替えを通さない。 */
-const STORED_OBJECTS = "--no-replace-objects";
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 export type BundleOptions =
-  | { mode: "build"; out: string; tagCheck: boolean }
+  | { mode: "build"; out: string }
+  | { mode: "check"; directory: string }
   | { mode: "verify"; directory: string };
 
 export interface BundleDependencies {
-  /** リポジトリの最上位。 */
+  /** package.json のあるディレクトリ。Git のリポジトリの最上位でなくてもよい。 */
   root: string;
   home: string;
   output(message: string): void;
   wrangler(args: string[], options: { cwd: string; home: string }): CommandResult;
 }
 
-/** 一式の出どころと、作っている間に変わっていないことを確かめるための控え。 */
+/** 作っている間に変わっていないことを確かめるための控え。 */
 interface SourceState {
-  source: BundleSource;
-  /** 未 commit の変更があるファイルと、その中身を表す値。タグの検査では、変更があれば失敗するため常に空。 */
+  commit: string;
+  /** root の中の、未 commit の変更があるファイルと、その中身を表す値。 */
   uncommitted: Map<string, string>;
-}
-
-/** commit の tree の 1 行。mode は 100644(通常)、100755(実行できる)、120000(symlink)など。 */
-interface CommittedEntry {
-  mode: string;
-  object: string;
-  path: string;
 }
 
 interface BuildInput {
   version: string;
-  source: BundleSource;
   wranglerVersion: string;
   nodeMinimum: string;
   publicPaths: string[];
 }
 
 export function parseBundleArgs(args: string[]): BundleOptions {
-  if (args.length === 2 && args[0] === "--verify" && isValue(args[1])) return { mode: "verify", directory: args[1] };
-  const tagCheck = !args.includes("--no-tag-check");
-  const rest = args.filter((argument) => argument !== "--no-tag-check");
-  if (rest.length === 2 && rest[0] === "--out" && isValue(rest[1]) && args.length - rest.length <= 1) {
-    return { mode: "build", out: rest[1], tagCheck };
+  const [option, value] = args;
+  if (args.length === 2 && isValue(value)) {
+    if (option === "--out") return { mode: "build", out: value };
+    if (option === "--check") return { mode: "check", directory: value };
+    if (option === "--verify") return { mode: "verify", directory: value };
   }
   throw new Error(USAGE);
 }
@@ -108,7 +99,8 @@ export async function runBundle(args: string[], dependencies: BundleDependencies
   const workspace = await mkdtemp(join(await realpath(tmpdir()), "bunri-pocket-bundle-"));
   try {
     if (options.mode === "verify") await verify(resolve(options.directory), workspace, dependencies);
-    else await build(resolve(options.out), options.tagCheck, workspace, dependencies);
+    else if (options.mode === "check") await check(resolve(options.directory), workspace, dependencies);
+    else await build(resolve(options.out), workspace, dependencies);
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }
@@ -130,122 +122,141 @@ async function verify(directory: string, workspace: string, dependencies: Bundle
   dependencies.output("一式の検査に合格しました");
 }
 
-async function build(out: string, tagCheck: boolean, workspace: string, dependencies: BundleDependencies): Promise<void> {
-  const { root, output } = dependencies;
-  const packageJson = await readJson(join(root, "package.json")) as { version: string; devDependencies: { wrangler: string } };
-  const { version } = packageJson;
-  const sourceState = readSourceState(root, version, tagCheck);
-  const name = bundleName(version);
-  const directory = join(out, name);
-  const archive = `${directory}.tar.gz`;
-  await assertAbsent([directory, archive]);
+async function build(out: string, workspace: string, dependencies: BundleDependencies): Promise<void> {
+  const { version } = await readPackage(dependencies.root);
+  const directory = join(out, bundleName(version));
+  await assertAbsent(directory);
+  const files = await buildFiles(workspace, dependencies);
+  await writeOutput(directory, files);
+  dependencies.output(`一式: ${directory}`);
+  report(files, dependencies);
+}
 
+/** 今のソースから作り直し、directory の一式とファイルの集合も中身も同じことを確かめる。一式にも、ほかの場所にも書かない。 */
+async function check(directory: string, workspace: string, dependencies: BundleDependencies): Promise<void> {
+  if (!await isDirectory(directory)) throw new Error(`一式のディレクトリがありません: ${directory}\n${REBUILD_HINT}`);
+  // 空のディレクトリが有っても比べるところまで進み、違うファイルと一緒に示す。
+  const emptyDirectories: string[] = [];
+  const existing = await readBundle(directory, emptyDirectories);
+  const files = await buildFiles(workspace, dependencies);
+  const different = differentPaths(existing, files);
+  if (different.length > 0 || emptyDirectories.length > 0) {
+    const lines = different.map((path) => {
+      if (!files.has(path)) return `- 余分なファイル: ${path}`;
+      return existing.has(path) ? `- 中身が違うファイル: ${path}` : `- 足りないファイル: ${path}`;
+    });
+    lines.push(...emptyDirectories.sort().map((path) => `- 空のディレクトリ: ${path}`));
+    throw new Error([`入っている一式が、今のソースから作ったものと違います: ${directory}`, ...lines, REBUILD_HINT].join("\n"));
+  }
+  report(files, dependencies);
+  dependencies.output("入っている一式は、今のソースから作ったものと同じです");
+}
+
+/**
+ * 作業ツリーから一式を組み立て、全部の検査に通ったものだけを返す。workspace の外には書かない。
+ * wrangler は、--outdir を渡しても config のあるディレクトリに .wrangler/ を作るため、元の場所では起動せず、作業ツリーの写しで起動する。
+ */
+async function buildFiles(workspace: string, dependencies: BundleDependencies): Promise<BundleFiles> {
+  const { root } = dependencies;
+  const packageJson = await readPackage(root);
+  const sourceState = readSourceState(root, workspace);
   const wranglerPackage = await readWranglerPackage(root);
   if (wranglerPackage.version !== packageJson.devDependencies.wrangler) {
     throw new Error(`導入済みの wrangler(${wranglerPackage.version})が package.json の指定(${packageJson.devDependencies.wrangler})と違います`);
   }
   const input: BuildInput = {
-    version,
-    source: sourceState.source,
+    version: packageJson.version,
     wranglerVersion: wranglerPackage.version,
     nodeMinimum: minimumNodeVersion(wranglerPackage.engines.node),
     publicPaths: listFiles(root, ["--cached", "--", "public"]),
   };
   // 一式に入れられないファイルを追跡しているなら、wrangler を起動する前に止める。
   assertPassed("一式に入れるファイルの検査", pathProblems(input.publicPaths));
+  // 写しでも同じ検査をするが、使えない config は、消える写しではなく元の場所のパスで知らせる。
+  createDeployConfig(await readJson(join(root, "wrangler.jsonc")));
 
-  const files = await assemble(root, join(workspace, "first"), input, dependencies);
+  // 1 回目と 2 回目は、場所(絶対パスと深さ)も .dev.vars の値も違う。場所や手元の値が一式に混ざるなら、差が出る。
+  const first = join(workspace, "first");
+  const files = await assemble(await copySource(root, join(first, "source"), "first-build"), first, input, dependencies);
   await selfCheck(files, workspace, dependencies);
-  await checkReproducible(files, workspace, input, dependencies);
-
-  // 固められない一式を書き出し始めないよう、出力先に触れる前に組み立てる。
-  const archiveBytes = createTarGz(name, files);
-  assertSourceUnchanged(root, version, tagCheck, sourceState);
-  await writeOutputs(out, name, files, archiveBytes);
-  output(`一式: ${directory}`);
-  output(`固めたもの: ${archive}`);
-  report(files, dependencies);
+  const second = join(workspace, "second", "elsewhere");
+  const rebuilt = await assemble(await copySource(root, join(second, "source"), "second-build"), second, input, dependencies);
+  // ソースが変わったままなら、2 回の差ではなく、そのことを知らせる。
+  assertSourceUnchanged(root, workspace, sourceState);
+  const different = differentPaths(files, rebuilt);
+  if (different.length > 0) {
+    throw new Error(
+      `別の場所で作り直すと、一式が一致しません: ${different.join("、")}\n` +
+      "作っている間にソースを書き換えたのなら、変更が終わってから、もう一度実行します",
+    );
+  }
+  return files;
 }
 
 /**
- * 一式と固めたものを、出力先の中の一時名のディレクトリに書き切ってから、最終名へ移す。
+ * 出力先の中の一時名のディレクトリに書き切ってから、最終名へ移す。
  * 途中で失敗しても中断されても、最終名には書きかけのものが現れない。失敗したときは、一時名のディレクトリを消す。
  */
-async function writeOutputs(out: string, name: string, files: BundleFiles, archiveBytes: Uint8Array): Promise<void> {
-  const directory = join(out, name);
-  const archive = `${directory}.tar.gz`;
+async function writeOutput(directory: string, files: BundleFiles): Promise<void> {
+  const out = dirname(directory);
+  const name = basename(directory);
   await mkdir(out, { recursive: true });
   const staging = await mkdtemp(join(out, `.${name}.tmp-`));
   try {
-    const stagedDirectory = join(staging, name);
-    const stagedArchive = `${stagedDirectory}.tar.gz`;
-    await writeBundle(stagedDirectory, files);
-    await writeFile(stagedArchive, archiveBytes, { flag: "wx" });
-    // rename は既にあるファイルを置き換えるため、作っている間にほかが作ったものが無いことを、移す直前にも確かめる。
-    await assertAbsent([directory, archive]);
-    await rename(stagedDirectory, directory);
-    try {
-      await rename(stagedArchive, archive);
-    } catch (error) {
-      // 片方だけを最終名に残さない。
-      await rename(directory, stagedDirectory).catch(() => undefined);
-      throw error;
-    }
+    const staged = join(staging, name);
+    await writeBundle(staged, files);
+    // rename は既にある空のディレクトリを置き換えるため、作っている間にほかが作ったものが無いことを、移す直前にも確かめる。
+    await assertAbsent(directory);
+    await rename(staged, directory);
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
 }
 
-async function assertAbsent(paths: string[]): Promise<void> {
-  for (const path of paths) {
-    if (await exists(path)) throw new Error(`既にあるため、上書きしません: ${path}`);
-  }
+async function assertAbsent(path: string): Promise<void> {
+  if (await exists(path)) throw new Error(`既にあるため、上書きしません: ${path}`);
 }
 
 /**
- * 一式の出どころを決める。タグの検査では、版と同じタグが HEAD を指し、作業ツリーが HEAD とバイト単位で同じであることを求める。
- * 検査を外しても、Git が変更なしとみなすファイルのバイト列は確かめる。意図しない変換が、commit の内容として一式に入るため。
+ * root の中のソースの状態を読む。未 commit の変更があるファイルのほかは、commit とバイト単位で同じことを確かめる。
+ * Git が変更なしとみなす変換(改行など)が、気づかれないまま一式に入るのを防ぐ。
  */
-export function readSource(root: string, version: string, tagCheck: boolean): BundleSource {
-  return readSourceState(root, version, tagCheck).source;
-}
-
-function readSourceState(root: string, version: string, tagCheck: boolean): SourceState {
+function readSourceState(root: string, workspace: string): SourceState {
   const commit = git(root, ["rev-parse", "HEAD"]).trim();
-  if (!tagCheck) {
-    // 名前の変更をまとめると元の名前が出ないため、--no-renames で両方を出す。
-    const changed = git(root, ["diff", "--name-only", "--no-renames", "-z", "HEAD"]).split("\0").filter((path) => path !== "");
-    assertCommittedBytes(root, new Set(changed));
-    return {
-      source: { tag: null, commit },
-      uncommitted: new Map(changed.map((path): [string, string] => [path, workingTreeMark(join(root, path))])),
-    };
-  }
-  const tag = `v${version}`;
-  const tagged = runGit(root, ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`]);
-  if (tagged.code !== 0) throw new Error(`タグ ${tag} がありません(検証用なら --no-tag-check を付けます)`);
-  if (tagged.stdout.trim() !== commit) throw new Error(`タグ ${tag} が HEAD を指していません(検証用なら --no-tag-check を付けます)`);
-  if (git(root, ["status", "--porcelain", "--untracked-files=all"]) !== "") {
-    throw new Error("作業ツリーに commit していない変更があります(検証用なら --no-tag-check を付けます)");
-  }
-  assertCommittedBytes(root);
-  return { source: { tag, commit }, uncommitted: new Map() };
+  // git diff は既定では、リポジトリ全体の変更を最上位からのパスで返す。--relative で、root の中だけを root からのパスで得る。
+  // 名前の変更をまとめると元の名前が出ないため、--no-renames で両方を出す。
+  const changed = git(root, ["diff", "--name-only", "--relative", "--no-renames", "-z", "HEAD"], { indexFile: copyIndex(root, workspace) })
+    .split("\0").filter((path) => path !== "");
+  assertCommittedBytes(root, new Set(changed));
+  return { commit, uncommitted: new Map(changed.map((path): [string, string] => [path, workingTreeMark(join(root, path))])) };
 }
 
 /**
- * 書き出しの直前に、始めと同じ検査をもう一度行う。作っている間に HEAD、タグ、追跡しているファイルが変わると、
- * 始めに確かめた出どころと違う内容の一式になるため、何も書き出さずに止める。
+ * index の写しを workspace に作り、そのパスを返す。
+ * git diff は、更新時刻だけが変わったファイルを見つけると、GIT_OPTIONAL_LOCKS=0 でも index を書き直す。元の index を変えないよう、写しを読ませる。
  */
-function assertSourceUnchanged(root: string, version: string, tagCheck: boolean, before: SourceState): void {
+function copyIndex(root: string, workspace: string): string {
+  const index = resolve(root, git(root, ["rev-parse", "--git-path", "index"]).replace(/\r?\n$/, ""));
+  const copy = join(workspace, "index");
+  copyFileSync(index, copy);
+  // Git は、index より後に変わったかもしれないファイルだけ、中身まで比べる。写しの時刻が元より新しいと見逃すため、元の時刻(秒未満は切り捨て)にする。
+  const time = Math.floor(statSync(index).mtimeMs / 1000);
+  utimesSync(copy, time, time);
+  return copy;
+}
+
+/**
+ * 組み立ての後に、始めと同じ検査をもう一度行う。作っている間に HEAD や追跡しているファイルが変わったままなら、
+ * どの状態から作った一式か分からないため、何も書き出さずに止める。
+ */
+function assertSourceUnchanged(root: string, workspace: string, before: SourceState): void {
   let after: SourceState;
   try {
-    after = readSourceState(root, version, tagCheck);
+    after = readSourceState(root, workspace);
   } catch (error) {
     throw new Error(`${CHANGED_DURING_BUILD}\n${error instanceof Error ? error.message : "始めと同じ検査に通りません"}`);
   }
-  if (after.source.tag !== before.source.tag || after.source.commit !== before.source.commit) {
-    throw new Error(`${CHANGED_DURING_BUILD}\nHEAD の commit が、始めに確かめたものと違います`);
-  }
+  if (after.commit !== before.commit) throw new Error(`${CHANGED_DURING_BUILD}\nHEAD の commit が、始めに確かめたものと違います`);
   const changed = [...new Set([...before.uncommitted.keys(), ...after.uncommitted.keys()])]
     .filter((path) => before.uncommitted.get(path) !== after.uncommitted.get(path))
     .sort();
@@ -272,7 +283,7 @@ function shownPaths(paths: string[]): string {
 }
 
 /** changed(未 commit の変更があるファイル)を除き、作業ツリーのファイルが commit とバイト単位で同じことを確かめる。 */
-function assertCommittedBytes(root: string, changed: ReadonlySet<string> = new Set()): void {
+function assertCommittedBytes(root: string, changed: ReadonlySet<string>): void {
   const converted = pathsDifferentFromIndex(root, changed);
   if (converted.length === 0) return;
   throw new Error(
@@ -289,7 +300,9 @@ function pathsDifferentFromIndex(root: string, changed: ReadonlySet<string>): st
     const [mode, blob] = entry.slice(0, tab).split(" ");
     return { mode, blob, path: entry.slice(tab + 1) };
   }).filter(({ mode, path }) => mode !== "120000" && !changed.has(path));
-  const hashes = git(root, ["hash-object", "--no-filters", "--stdin-paths"], entries.map(({ path }) => `${path}\n`).join("")).split("\n");
+  // --stdin-paths は、相対パスを cwd ではなくリポジトリの最上位から解釈するため、絶対パスで渡す。
+  const input = entries.map(({ path }) => `${join(root, path)}\n`).join("");
+  const hashes = git(root, ["hash-object", "--no-filters", "--stdin-paths"], { input }).split("\n");
   return entries.filter(({ blob }, index) => hashes[index] !== blob).map(({ path }) => path);
 }
 
@@ -308,9 +321,9 @@ async function assemble(
 
   const files: BundleFiles = new Map();
   files.set("index.js", await readFile(join(outdir, "index.js")));
-  files.set("LICENSE", await readRegularFile(join(sourceRoot, "LICENSE")));
+  files.set("LICENSE", await readRegularFile(sourceRoot, "LICENSE"));
   files.set("wrangler.jsonc", new TextEncoder().encode(serializeJson(deployConfig)));
-  for (const path of input.publicPaths) files.set(path, await readRegularFile(join(sourceRoot, path)));
+  for (const path of input.publicPaths) files.set(path, await readRegularFile(sourceRoot, path));
 
   const { packages, unknown } = matchBundledPackages(files.get("index.js")!);
   if (unknown.length > 0) throw new Error(`index.js に許可リストに無いパッケージが含まれています: ${unknown.join("、")}`);
@@ -352,51 +365,31 @@ async function dryRun(
 }
 
 /**
- * 別の場所に置いたソースから作り直し、manifest がバイト単位で一致することを確かめる。
- * タグの検査ありでは、始めに確かめた commit の中身をソースにする。作っている間に作業ツリーが変わっていれば、
- * 書き出しの前に元へ戻されていても、作業ツリーから作ったものと一致しない。
- * 検査を外したときは、未 commit の変更を含めて作るため、作業ツリーの写しをソースにする。
+ * ビルドに使う作業ツリーの写しを directory に作り、directory を返す。node_modules は導入済みのものへの symlink にする。
+ * .dev.vars には、元の場所のものではなく localValue を書く。
  */
-async function checkReproducible(
-  files: BundleFiles,
-  workspace: string,
-  input: BuildInput,
-  dependencies: BundleDependencies,
-): Promise<void> {
-  const { root } = dependencies;
-  const { tag, commit } = input.source;
-  const elsewhere = join(workspace, "elsewhere", "source");
-  let { publicPaths } = input;
-  if (tag === null) {
-    await copyWorkingTree(root, elsewhere);
-  } else {
-    const entries = committedEntries(root, commit);
-    await writeCommittedFiles(root, entries, elsewhere);
-    // git ls-files -- public と同じ範囲を、commit の一覧から取る。
-    publicPaths = entries.map(({ path }) => path).filter((path) => path === "public" || path.startsWith("public/"));
-  }
-  await symlink(join(root, "node_modules"), join(elsewhere, "node_modules"));
-  // 元の場所の .dev.vars とは違う値を置く。ローカルの秘密の値が一式に混ざるなら、ここで差が出る。
+async function copySource(root: string, directory: string, localValue: string): Promise<string> {
+  await copyWorkingTree(root, directory);
+  await symlink(join(root, "node_modules"), join(directory, "node_modules"));
   await writeFile(
-    join(elsewhere, ".dev.vars"),
-    ["SETUP_TOKEN_HASH", "PASSWORD_PEPPER", "SESSION_HMAC_KEY"].map((key) => `${key}=reproducibility-check\n`).join(""),
+    join(directory, ".dev.vars"),
+    ["SETUP_TOKEN_HASH", "PASSWORD_PEPPER", "SESSION_HMAC_KEY"].map((key) => `${key}=${localValue}\n`).join(""),
     { flag: "wx" },
   );
-  const rebuilt = await assemble(elsewhere, join(workspace, "second"), { ...input, publicPaths }, dependencies);
-  if (sha256(rebuilt.get("manifest.json")!) === sha256(files.get("manifest.json")!)) return;
-  const different = [...new Set([...files.keys(), ...rebuilt.keys()])].filter((path) => {
-    const left = files.get(path);
-    const right = rebuilt.get(path);
-    return left === undefined || right === undefined || sha256(left) !== sha256(right);
-  });
-  const hint = tag === null
-    ? ""
-    : "\n作り直しには commit の中身を使っています。作っている間に作業ツリーのファイルを変えたときは、変更が終わってから、もう一度実行します";
-  throw new Error(`別の場所で作り直すと、一式が一致しません: ${different.join("、")}${hint}`);
+  return directory;
 }
 
-/** 作り直しのソースとして置くファイルか。node_modules は導入済みのものを使い、手元の秘密の値を置くファイルは写さない。 */
-function isRebuildSource(path: string): boolean {
+/** 片方にしか無いか、中身が違うファイルのパス。 */
+function differentPaths(left: BundleFiles, right: BundleFiles): string[] {
+  return [...new Set([...left.keys(), ...right.keys()])].filter((path) => {
+    const one = left.get(path);
+    const other = right.get(path);
+    return one === undefined || other === undefined || sha256(one) !== sha256(other);
+  }).sort();
+}
+
+/** ビルドのソースとして写すファイルか。node_modules は導入済みのものを使い、手元の秘密の値を置くファイルは写さない。 */
+function isBuildSource(path: string): boolean {
   // symlink の node_modules は .gitignore の「node_modules/」に当たらず、一覧に出てくる。
   return path !== "node_modules" && !isLocalSecretFile(path);
 }
@@ -404,49 +397,10 @@ function isRebuildSource(path: string): boolean {
 /** 作業ツリーのファイル(追跡しているものと、無視していない未追跡のもの)を directory に写す。 */
 async function copyWorkingTree(root: string, directory: string): Promise<void> {
   for (const path of listFiles(root, ["--cached", "--others", "--exclude-standard"])) {
-    if (!isRebuildSource(path) || !await exists(join(root, path))) continue;
+    if (!isBuildSource(path) || !await exists(join(root, path))) continue;
     await mkdir(dirname(join(directory, path)), { recursive: true });
     await cp(join(root, path), join(directory, path), { verbatimSymlinks: true });
   }
-}
-
-/** commit の tree にあるファイルの一覧。作業ツリーと index は読まない。 */
-function committedEntries(root: string, commit: string): CommittedEntry[] {
-  return git(root, [STORED_OBJECTS, "ls-tree", "-r", "-z", commit]).split("\0").filter((entry) => entry !== "").map((entry) => {
-    // 「mode type object<TAB>path」の形。
-    const tab = entry.indexOf("\t");
-    const [mode, , object] = entry.slice(0, tab).split(" ");
-    return { mode: mode ?? "", object: object ?? "", path: entry.slice(tab + 1) };
-  });
-}
-
-/**
- * commit のファイルを、blob の中身のまま directory に置く。作業ツリーを読まず、属性や改行の変換も通さない。
- * symlink と実行権限は、Git が取り出したときと同じにする。
- */
-async function writeCommittedFiles(root: string, entries: CommittedEntry[], directory: string): Promise<void> {
-  for (const { mode, object, path } of entries) {
-    if (!isRebuildSource(path)) continue;
-    const target = join(directory, path);
-    await mkdir(dirname(target), { recursive: true });
-    if (mode === "120000") await symlink(readBlob(root, object), target);
-    else if (mode === "100644") await writeFile(target, readBlob(root, object), { flag: "wx", mode: 0o666 });
-    else if (mode === "100755") await writeFile(target, readBlob(root, object), { flag: "wx", mode: 0o777 });
-    else throw new Error(`通常のファイルと symlink 以外は、作り直しのソースにできません: ${path}`);
-  }
-}
-
-function readBlob(root: string, object: string): Buffer {
-  const result = spawnSync("git", [STORED_OBJECTS, "cat-file", "blob", object], {
-    cwd: root,
-    env: gitEnvironment(),
-    maxBuffer: MAX_OUTPUT_BYTES,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  if (result.error !== undefined || result.status !== 0) {
-    throw new Error(`git cat-file に失敗しました: ${result.error?.message ?? result.stderr.toString().trim()}`);
-  }
-  return result.stdout;
 }
 
 async function localPaths(workspace: string, { root, home }: BundleDependencies): Promise<ForbiddenText[]> {
@@ -461,12 +415,18 @@ async function localPaths(workspace: string, { root, home }: BundleDependencies)
   return paths.filter(({ text }, index) => text.length > 1 && paths.findIndex((path) => path.text === text) === index);
 }
 
-/** ディレクトリの全ファイルを読む。通常のファイルとディレクトリ以外、空のディレクトリは受け付けない。 */
-export async function readBundle(directory: string): Promise<BundleFiles> {
+/**
+ * ディレクトリの全ファイルを読む。通常のファイルとディレクトリ以外、空のディレクトリは受け付けない。
+ * emptyDirectories を渡すと、空のディレクトリでは止まらず、そのパスをそこに足す。
+ */
+export async function readBundle(directory: string, emptyDirectories?: string[]): Promise<BundleFiles> {
   const files: BundleFiles = new Map();
   const visit = async (prefix: string): Promise<void> => {
     const entries = await readdir(join(directory, prefix), { withFileTypes: true });
-    if (entries.length === 0) throw new Error(`一式に空のディレクトリがあります: ${prefix || "."}`);
+    if (entries.length === 0) {
+      if (emptyDirectories === undefined) throw new Error(`一式に空のディレクトリがあります: ${prefix || "."}`);
+      emptyDirectories.push(prefix || ".");
+    }
     for (const entry of entries) {
       const path = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
       if (entry.isDirectory()) await visit(path);
@@ -497,6 +457,10 @@ function assertPassed(label: string, problems: string[], hint?: string): void {
   throw new Error(lines.join("\n"));
 }
 
+async function readPackage(root: string): Promise<{ version: string; devDependencies: { wrangler: string } }> {
+  return await readJson(join(root, "package.json")) as { version: string; devDependencies: { wrangler: string } };
+}
+
 async function readWranglerPackage(root: string): Promise<{ version: string; engines: { node: string } }> {
   return await readJson(join(root, "node_modules", "wrangler", "package.json")) as { version: string; engines: { node: string } };
 }
@@ -511,9 +475,11 @@ async function readJson(path: string): Promise<Record<string, unknown>> {
   }
 }
 
-async function readRegularFile(path: string): Promise<Uint8Array> {
-  if (!(await lstat(path)).isFile()) throw new Error(`通常のファイルではありません: ${path}`);
-  return readFile(path);
+/** path は sourceRoot からの相対パス。sourceRoot は消える写しのため、エラーには相対パスだけを示す。 */
+async function readRegularFile(sourceRoot: string, path: string): Promise<Uint8Array> {
+  const file = join(sourceRoot, path);
+  if (!await exists(file) || !(await lstat(file)).isFile()) throw new Error(`通常のファイルがありません: ${path}`);
+  return readFile(file);
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -526,26 +492,28 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
+async function isDirectory(path: string): Promise<boolean> {
+  return await exists(path) && (await lstat(path)).isDirectory();
+}
+
 function listFiles(root: string, args: string[]): string[] {
   return git(root, ["ls-files", "-z", ...args]).split("\0").filter((path) => path !== "");
 }
 
-function git(root: string, args: string[], input?: string): string {
-  const result = runGit(root, args, input);
-  if (result.code !== 0) throw new Error(`git ${args.find((argument) => !argument.startsWith("-"))} に失敗しました: ${result.stderr.trim()}`);
+function git(root: string, args: string[], { input, indexFile }: { input?: string; indexFile?: string } = {}): string {
+  const env = { ...gitEnvironment(), ...(indexFile === undefined ? {} : { GIT_INDEX_FILE: indexFile }) };
+  const result = run("git", args, { cwd: root, env, input });
+  if (result.code !== 0) throw new Error(`git ${args[0]} に失敗しました: ${result.stderr.trim()}`);
   return result.stdout;
-}
-
-function runGit(root: string, args: string[], input?: string): CommandResult {
-  return run("git", args, { cwd: root, env: gitEnvironment(), input });
 }
 
 /**
  * Git に渡す環境変数。親の環境変数から、対象を cwd のリポジトリ以外に向けるものを除く。
  * 残すと、root ではないリポジトリを読み、その index を書き換えることがある(Git のフックの中から実行したときなど)。
+ * GIT_OPTIONAL_LOCKS=0 は、読むだけの命令に、省ける index の更新をさせない(git diff には効かないため、copyIndex も使う)。
  */
 export function gitEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const kept = { ...env };
+  const kept: NodeJS.ProcessEnv = { ...env, GIT_OPTIONAL_LOCKS: "0" };
   for (const name of GIT_REPOSITORY_ENV) delete kept[name];
   return kept;
 }
