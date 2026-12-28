@@ -27,6 +27,7 @@
     "setup:auth": "tsx scripts/setup-auth.ts",
     "seed:fixture": "tsx scripts/seed-fixture-auth.ts",
     "smoke": "tsx scripts/smoke.ts",
+    "golden:stable-json": "tsx scripts/write-stable-json-golden.ts",
     "bundle:deploy": "tsx scripts/build-deploy-bundle.ts"
   },
   "devDependencies": {

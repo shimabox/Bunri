@@ -96,9 +96,21 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --extra web
 
 FROM dev-deps AS dev
+# git: the tests of scripts/check_pocket_bundle_version.py make repositories.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
 COPY README.md ./
 COPY src ./src
 COPY tests ./tests
+# The maintenance scripts, which have tests of their own.
+COPY scripts ./scripts
+# The Python tests read the fixtures of the contract shared with the Pocket,
+# and package.json for the wrangler version the Pocket is built with. The
+# schemas are the rest of that contract; no Python test reads them so far.
+COPY pocket/fixtures ./pocket/fixtures
+COPY pocket/schemas ./pocket/schemas
+COPY pocket/package.json ./pocket/package.json
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --extra web
 
