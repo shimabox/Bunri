@@ -71,7 +71,7 @@ npx wrangler secret put SESSION_HMAC_KEY
 
 `PASSWORD_PEPPER` と `SESSION_HMAC_KEY` は再デプロイごとに生成し直さず、同じ deployment で維持してください。
 
-WorkerをデプロイしてURLを開くと、空のバケットでは初回セットアップ画面が表示されます。setup tokenで所有者確認を行い、12 Unicodeコードポイント以上の閲覧パスワードを設定します。PBKDF2はブラウザー内で実行され、平文パスワードはWorkerへ送信されません。最後に一度だけ表示されるアップロードトークンを安全な場所へ保存し、「保存しました。音源ポケットを開く」を押します。
+WorkerをデプロイしてURLを開くと、空のバケットでは初回セットアップ画面が表示されます。setup tokenで所有者確認を行い、12 Unicodeコードポイント以上の閲覧パスワードを設定します。PBKDF2はブラウザー内で実行され、平文パスワードはWorkerへ送信されません。最後に一度だけ表示されるアップロードトークンを安全な場所へ保存し、「保存しました。Bunri Pocket を開く」を押します。
 
 auth作成後に完了応答だけを受け取れなかった場合、設定した閲覧パスワードで通常ログインします。その後、設定画面の「アップロードトークンを再発行」を実行すると、新しいtokenを取得して失われたtokenを無効化できます。完成済みauthの判定と通常ログインは `SETUP_TOKEN_HASH` bindingを使用しないため、アプリケーションの実行上はセットアップ完了後に削除できます。ただし `wrangler.jsonc` の `secrets.required` はデプロイ時に3つすべてを検証します。`SETUP_TOKEN_HASH` を削除すると、固定 Wrangler 4.127.1 の次回デプロイは再投入するまで失敗するため、この構成で更新を続ける間は3つとも維持してください。
 
@@ -154,7 +154,7 @@ npx wrangler r2 object put bunri-pocket/library.json --file <一時ファイル>
 npm run smoke -- --base-url http://127.0.0.1:8787 --upload-token-stdin
 ```
 
-スモークテストはログインし、capabilities を確認し、fixture のメディア、manifest、library をこの順番でアップロードします。その後、セッションを使用してそれらを読み取り、バイト範囲をリクエストします。続けて upload token の Bearer 認証で fixture 曲を削除して音源ポケットが空になったことを確認し、同じ DELETE の再実行が成功すること、fixture の再 upload で曲が音源ポケットへ戻ることを確認してからログアウトします。fixture の song ID に対する破壊的な操作なので、ローカル状態または破棄可能なデプロイだけで使用してください。
+スモークテストはログインし、capabilities を確認し、fixture のメディア、manifest、library をこの順番でアップロードします。その後、セッションを使用してそれらを読み取り、バイト範囲をリクエストします。続けて upload token の Bearer 認証で fixture 曲を削除して Bunri Pocket が空になったことを確認し、同じ DELETE の再実行が成功すること、fixture の再 upload で曲が Bunri Pocket へ戻ることを確認してからログアウトします。fixture の song ID に対する破壊的な操作なので、ローカル状態または破棄可能なデプロイだけで使用してください。
 
 最後に、upload token の Bearer 認証で閲覧パスワードの再設定を確認します。`fixtures/auth-v1/vectors.json` の2件目の salt と derived key へ再設定し、その derived key でログインできること、1件目の derived key が 401 `INVALID_CREDENTIALS` で拒否されることを確認してから、1件目の salt と derived key へ再設定し直してログインします。再設定は login の試行制限に触れないため、拒否されたログインの直後のログインは 429 になることがあります。スモークテストは `Retry-After` の秒数（上限60秒）を待って最大3回まで再試行するので、この節で数秒待つことがあります。
 
@@ -227,8 +227,8 @@ upload token、password、derived key、Cookie、Secret の値は検収記録へ
 6. 旧 token の実 upload request が401になり、新 token では同じ upload が成功することを確認する。
 7. throttle の待機表示が `Retry-After` に従い、待機後に再試行できることを確認する。
 8. 再発行後の upload token を Bearer 認証に使用し、body なしの `DELETE /api/v1/tracks/0123456789ab` を curl などの API client から送信して204になることを確認する。`Origin` は省略できるが、指定する場合は preview URL と同一 origin にする。
-9. PWA を再読込して音源ポケットが空になったことを確認する。同じ Bearer token で同じ DELETE を再実行し、冪等に204になることも確認する。
-10. fixture を再 upload または Bunri から再 sync し、同じ曲が音源ポケットへ戻って再生できることを確認する。削除と復元の検収には、この破棄可能な preview と専用 R2 だけを使用する。曲削除は PWA ではなく、所有者の Bunri クライアントまたは同等の API client から行う。
+9. PWA を再読込して Bunri Pocket が空になったことを確認する。同じ Bearer token で同じ DELETE を再実行し、冪等に204になることも確認する。
+10. fixture を再 upload または Bunri から再 sync し、同じ曲が Bunri Pocket へ戻って再生できることを確認する。削除と復元の検収には、この破棄可能な preview と専用 R2 だけを使用する。曲削除は PWA ではなく、所有者の Bunri クライアントまたは同等の API client から行う。
 11. 2台で login した状態で、一方の設定画面から「パスワードを変更」を開く。今の password が空、新しい password が12文字未満、確認の不一致、今と同じ password の各入力で、request を送らずに文言が表示されることを確認する。今の password の誤りから再入力へ戻れること、PBKDF2 中と request 中に cancel と二重送信ができないことを確認する。正しい今の password で変更すると、設定画面に残って完了の文言が表示され、操作した端末は曲一覧を読めること、もう一方の端末の次の API request が401になり、以前の password では login できず新しい password で login できることを確認する。スマートフォン幅で dialog が画面に収まり、入力欄と error の文言が見えることも確認する。
 12. 曲名検索を確認する。第4節の例と同じ複数曲の `library.json` を検収用バケットへ置く（第4節のコマンドの `--local` を `--remote` に、バケット名を `$PREVIEW_BUCKET` に替える）。曲一覧の見出しの下に入力欄と曲数（「5 曲」）が表示されることを確認する。「summer」「ＳＵＭＭＥＲ」「SUMMER」のどれでも「ＳＵＭＭＥＲ ＤＡＹＳ」と「Summer Rain (Live)」だけになり曲数が「5 曲中 2 曲」になること、「かふぇ」「カフェ」「ｶﾌｪ」のどれでも「カフェテラスの午後」が表示されること、決定キーを押さなくても打つたびに絞り込まれることを確認する。「blue moon」「moon blue」と全角の空白で区切った「blue　moon」で「Blue Moon Shuffle」が表示され、「blue sun」では表示されないことを確認する。「zzz」で「「zzz」に合う曲はありません。」と「絞り込みを解く」が表示されて曲数が「5 曲中 0 曲」になり、「絞り込みを解く」と入力欄の × のどちらでも全曲に戻ることを確認する。「test」で絞り込んで「Test Song」を開き、「曲一覧へ戻る」で入力と絞り込みが残ること、絞り込んだまま「再読み込み」を押しても、設定画面へ行って戻っても残ることを確認する。「この端末からログアウト」のあと login し直すと入力が空で全曲が表示されること、ページの読み直しでも入力が消えることを確認する。スマートフォン幅で入力欄、×、曲数が崩れず、入力欄へフォーカスしても画面が拡大されないことも確認する。
 

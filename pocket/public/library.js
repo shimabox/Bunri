@@ -17,7 +17,7 @@ const panSplits = ["left_right", "single"];
 
 export const PAN_SPLIT_TRACK_LABELS = Object.freeze({ left: "L のみ", right: "R のみ" });
 export const PAN_SPLIT_SINGLE_REASON = "L/R に分かれていない曲です";
-export const PAN_SPLIT_NOT_SENT_REASON = "L のみ / R のみは音源ポケットへ送られていません。Bunri で再同期すると使えます。";
+export const PAN_SPLIT_NOT_SENT_REASON = "L のみ / R のみは Bunri Pocket へ送られていません。Bunri で再同期すると使えます。";
 
 const instrumentOrder = new Map([
   ["guitar", 0],

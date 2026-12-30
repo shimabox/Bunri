@@ -70,7 +70,7 @@ Bunri は分離した楽器 stem を定位（ステレオの左右位置）で2�
 | instrument の状態 | 意味 | PWA の表示 |
 |---|---|---|
 | `left` と `right` stem がある（`pan_split` は必ず `"left_right"`） | L/R を再生できる | 「L のみ」「R のみ」を選択できる |
-| `pan_split: "left_right"` で `left` / `right` stem がない | 定位は分かれているが L/R が送られていない | 押せない「L のみ」「R のみ」と「L のみ / R のみは音源ポケットへ送られていません。Bunri で再同期すると使えます。」 |
+| `pan_split: "left_right"` で `left` / `right` stem がない | 定位は分かれているが L/R が送られていない | 押せない「L のみ」「R のみ」と「L のみ / R のみは Bunri Pocket へ送られていません。Bunri で再同期すると使えます。」 |
 | `pan_split: "single"`（stems は2個） | 定位が分かれていない | 押せない「L のみ」「R のみ」と「L/R に分かれていない曲です」 |
 | `pan_split` なし | 判定情報がない（従来の曲） | L/R の UI を出さない |
 
@@ -80,7 +80,7 @@ L/R の media は、ほかの media と同じ `HEAD, PUT /api/v1/upload/media/:s
 
 既知の限界として、再 sync で `pan_split` が `"left_right"` から `"single"` に変わった場合や、L/R を送らない再 sync で manifest から `left` / `right` stem が消えた場合も、`<target>.left.mp3` / `<target>.right.mp3` は R2 に残ります。楽器を減らした場合と同じ既存の挙動で、upload 側に個別 media の削除 route はありません。曲を `DELETE /api/v1/tracks/:songId` で削除して再 sync すれば収束します。
 
-L/R を同期した後に音源ポケットを 0.2.x へ戻すと、4個の stems を持つ manifest は古い Worker の読み取り時の検証で 422 になり、PWA でその曲を開けません。復旧するには 0.3.0 以降へ再度更新するか、Bunri から曲を削除して再 sync します。
+L/R を同期した後に Bunri Pocket を 0.2.x へ戻すと、4個の stems を持つ manifest は古い Worker の読み取り時の検証で 422 になり、PWA でその曲を開けません。復旧するには 0.3.0 以降へ再度更新するか、Bunri から曲を削除して再 sync します。
 
 ## 認証
 
@@ -175,13 +175,13 @@ Bearer token、derived key、要求本文は、ログ、応答、R2 へ出しま
 
 クライアント（Bunri）は次の手順で実行します。
 
-1. `GET /api/v1/upload/capabilities` の `features.password_reset === true` を確認します。無ければ中止し、音源ポケットを 0.4.0 以降へ更新するよう案内します
+1. `GET /api/v1/upload/capabilities` の `features.password_reset === true` を確認します。無ければ中止し、Bunri Pocket を 0.4.0 以降へ更新するよう案内します
 2. 新しいパスワードを2回入力させ、12 Unicode コードポイント以上であることをクライアントが検査します。Worker は平文を受け取らないため、長さを検査できません
 3. 入力文字列を Unicode 正規化せず、そのまま UTF-8 にします。ブラウザの `TextEncoder` と同じ扱いです
 4. salt として暗号学的乱数の 16 byte を生成し、padding なしの base64url にします。`GET /api/v1/auth/params` が返す現在の `salt` は使い回しません。`name`、`iterations`、`dk_len` は同じ endpoint の値と突き合わせて構いません
 5. derived key を PBKDF2-HMAC-SHA256（password、salt、600000 iterations、32 byte）で導出し、padding なしの base64url にします。Worker の decode は正準形だけを受け付けるため、末尾の余り bit が 0 でない文字列は 400 になります
 6. Bearer を付けて POST します。204 なら、全端末が logout されたので新しいパスワードで入り直すよう案内します
-7. 401 は upload token が無効（再発行済みなど）、404 は音源ポケットが 0.3.x 以前、422 `UNSUPPORTED_KDF` はクライアントが古い、403 は Origin の設定不備を表します。503 は時間を置いて再試行します
+7. 401 は upload token が無効（再発行済みなど）、404 は Bunri Pocket が 0.3.x 以前、422 `UNSUPPORTED_KDF` はクライアントが古い、403 は Origin の設定不備を表します。503 は時間を置いて再試行します
 8. パスワードと derived key をログへ出さず、使用後にできる限り破棄します
 
 `fixtures/auth-v1/vectors.json` の `vectors` は、公開テスト用の password、salt、derived key、pepper、password MAC の組です。1件目は fixture の login 用、2件目は再設定用で、別の password と別の salt から導出しています。クライアントは2件目の password と salt から同じ derived key を導出できることを確かめられます。これらは公開値であり、本番では使用しません。
@@ -353,7 +353,7 @@ login と upload token 再発行の JSON には `Content-Type: application/json`
 
 cleanup は `tracks/<song-id>/` の先頭ページを delimiter なし・cursor なしで列挙し、ページ内の media とその他の非 manifest object を許容 batch 数に分けて削除してから、再び先頭ページを列挙します。小さいページが manifest だけで埋まり後続ページがある場合は、その後続ページを1ページだけ処理して先頭から再開します。この有界メモリの反復で非 manifest object をすべて削除した後、`tracks/<song-id>/manifest.json` を最後に削除します。manifest の削除後は cursor なしで prefix を再度列挙し、空であることを確認してから204を返します。反復は1000回を上限とし、並行 upload の継続などにより超過した場合や、削除・確認を完了できない場合は503 `STORAGE_UNAVAILABLE` です。途中の503後も同じ DELETE を再実行でき、library をロールバックせず残りの cleanup が冪等に収束します。manifest だけ、media だけ、library にない曲の残骸も同じ手順で削除します。新しい error code は追加しません。
 
-tombstone、削除履歴、upload 側の削除済み検査は持ちません。並行 sync では最後に成功した library CAS が可視性を決めます。sync の library CAS が先なら delete が最新 library を再読込して対象曲を除外し、delete が先なら古い ETag による sync の library PUT は412になります。正式な復元としての再 sync は DELETE の204応答を確認してから開始します。DELETE の実行と並行して sync が走った場合の結果は未定義であり、sync が最新 library を取得して曲を再追加した後に cleanup が実体を削除すると、library に曲が載ったまま media と manifest が存在しない状態になり得ます。この状態は、再度 DELETE して library から曲を除外し prefix を空にするか、再 sync して実体を再 upload することで収束します。削除した曲を Bunri から再 sync して音源ポケットへ戻すことを正式な復元手段とします。prefix の最終空確認後に並行 upload が到着する競合窓は残るため、線形化された永久削除は保証しません。並行処理の停止後に DELETE を再実行すれば cleanup は収束します。
+tombstone、削除履歴、upload 側の削除済み検査は持ちません。並行 sync では最後に成功した library CAS が可視性を決めます。sync の library CAS が先なら delete が最新 library を再読込して対象曲を除外し、delete が先なら古い ETag による sync の library PUT は412になります。正式な復元としての再 sync は DELETE の204応答を確認してから開始します。DELETE の実行と並行して sync が走った場合の結果は未定義であり、sync が最新 library を取得して曲を再追加した後に cleanup が実体を削除すると、library に曲が載ったまま media と manifest が存在しない状態になり得ます。この状態は、再度 DELETE して library から曲を除外し prefix を空にするか、再 sync して実体を再 upload することで収束します。削除した曲を Bunri から再 sync して Bunri Pocket へ戻すことを正式な復元手段とします。prefix の最終空確認後に並行 upload が到着する競合窓は残るため、線形化された永久削除は保証しません。並行処理の停止後に DELETE を再実行すれば cleanup は収束します。
 
 capabilities は API と schema の major 1、最新の document version（manifest は 1.1、library は 1.0）、両方の limit、`audio/mpeg`、SHA-256、conditional JSON update、追加機能、稼働中の版を通知します。
 
@@ -368,11 +368,11 @@ capabilities は API と schema の major 1、最新の document version（manif
 }
 ```
 
-`features.pan_split === true` は、`pan_split` と `left` / `right` stem の manifest、`<target>.left.mp3` / `<target>.right.mp3` の media を受け付けることを表します。クライアントはこの値が `true` のときだけ L/R を送ります。`features` が無い 0.2.x の音源ポケットは未対応として扱い、従来の3ファイルだけを送ります。古い Worker は `<target>.left.mp3` の PUT を 400、4個の stems を持つ manifest を 422 にするため、判定を誤っても既存データは壊れません。
+`features.pan_split === true` は、`pan_split` と `left` / `right` stem の manifest、`<target>.left.mp3` / `<target>.right.mp3` の media を受け付けることを表します。クライアントはこの値が `true` のときだけ L/R を送ります。`features` が無い 0.2.x の Bunri Pocket は未対応として扱い、従来の3ファイルだけを送ります。古い Worker は `<target>.left.mp3` の PUT を 400、4個の stems を持つ manifest を 422 にするため、判定を誤っても既存データは壊れません。
 
-`features.password_reset === true` は、`POST /api/v1/password/reset` による閲覧パスワードの再設定を受け付けることを表します。値は真偽値で、KDF の固定値は含みません。クライアントはこの値が `true` のときだけ再設定を送ります。このキーが無い 0.3.x 以前の音源ポケットは未対応として扱い、利用者へ音源ポケットの更新を案内します。判定を誤って送っても、古い Worker は未知の route として 404 `NOT_FOUND` を返し、何も変わりません。`features` へのキーの追加は接続判定に使う `api.major`、`schemas`、`limits` を変えないため、このキーを読まないクライアントは従来どおり接続できます。
+`features.password_reset === true` は、`POST /api/v1/password/reset` による閲覧パスワードの再設定を受け付けることを表します。値は真偽値で、KDF の固定値は含みません。クライアントはこの値が `true` のときだけ再設定を送ります。このキーが無い 0.3.x 以前の Bunri Pocket は未対応として扱い、利用者へ Bunri Pocket の更新を案内します。判定を誤って送っても、古い Worker は未知の route として 404 `NOT_FOUND` を返し、何も変わりません。`features` へのキーの追加は接続判定に使う `api.major`、`schemas`、`limits` を変えないため、このキーを読まないクライアントは従来どおり接続できます。
 
-`app.version` は、稼働中の Bunri Pocket の版です。`package.json` の `version` と同じ `X.Y.Z` の文字列で、Cookie で読む `GET /api/v1/version` の `version` と同じ値です。upload token を持つクライアントが、Cookie なしで稼働中の版を知るために使います。このキーが無い 0.6.x 以前の音源ポケットは、版を通知しません。クライアントは `app.version` を接続判定に使わず、機能の有無は `features` で判定します。`app` の追加は `api.major`、`schemas`、`limits`、`media`、`features` を変えないため、このキーを読まないクライアントは従来どおり接続できます。
+`app.version` は、稼働中の Bunri Pocket の版です。`package.json` の `version` と同じ `X.Y.Z` の文字列で、Cookie で読む `GET /api/v1/version` の `version` と同じ値です。upload token を持つクライアントが、Cookie なしで稼働中の版を知るために使います。このキーが無い 0.6.x 以前の Bunri Pocket は、版を通知しません。クライアントは `app.version` を接続判定に使わず、機能の有無は `features` で判定します。`app` の追加は `api.major`、`schemas`、`limits`、`media`、`features` を変えないため、このキーを読まないクライアントは従来どおり接続できます。
 
 JSON PUT では、作成時に `If-None-Match: *`、置換時に現在の strong `If-Match` ETag が必要です。condition の欠落は 428、古いまたは矛盾した condition は 412、不正または weak な ETag は 400 を返します。conditional creation は R2 の non-existence condition を使用します。対象の R2 実装がこれを提供できない場合、新規 manifest/library の作成に限って、単一 writer の `head` 後に unconditional put を行う fallback を使用できます。これには小さな競合期間があります。既存の update と throttle CAS では fallback を使用しません。
 

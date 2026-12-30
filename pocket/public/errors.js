@@ -15,7 +15,7 @@ export function errorMessage(error) {
   if (error.status === 409) return "このデータ形式には対応していません。アプリを更新してください。";
   if (error.status === 404) return "必要なデータが見つかりません。再読み込みしてください。";
   if (error.code === "UNSUPPORTED_KDF") return "アプリが古いため変更できません。ページを再読み込みしてください。";
-  if (error.status === 422) return "音源ポケットの文書が破損しているため読み込めません。";
+  if (error.status === 422) return "Bunri Pocket の文書が破損しているため読み込めません。";
   if (error.status === 503 || error.code === "NETWORK_ERROR") return "通信できませんでした。接続を確認して再試行してください。";
   return "問題が発生しました。時間をおいてもう一度お試しください。";
 }

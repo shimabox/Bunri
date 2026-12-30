@@ -211,8 +211,8 @@ describe("PWA password change", () => {
 
   it("gives UNSUPPORTED_KDF its own message without changing the other messages", () => {
     expect(errorMessage(new ApiError(422, "UNSUPPORTED_KDF"))).toBe("アプリが古いため変更できません。ページを再読み込みしてください。");
-    expect(errorMessage(new ApiError(422, "INVALID_DOCUMENT"))).toBe("音源ポケットの文書が破損しているため読み込めません。");
-    expect(errorMessage(new ApiError(422, "CONTENT_MISMATCH"))).toBe("音源ポケットの文書が破損しているため読み込めません。");
+    expect(errorMessage(new ApiError(422, "INVALID_DOCUMENT"))).toBe("Bunri Pocket の文書が破損しているため読み込めません。");
+    expect(errorMessage(new ApiError(422, "CONTENT_MISMATCH"))).toBe("Bunri Pocket の文書が破損しているため読み込めません。");
     expect(errorMessage(new ApiError(401, "INVALID_CREDENTIALS"))).toBe("パスワードが違います。もう一度入力してください。");
     expect(errorMessage(new ApiError(409, "UNSUPPORTED_SCHEMA_MAJOR"))).toBe("このデータ形式には対応していません。アプリを更新してください。");
   });
