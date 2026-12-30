@@ -75,6 +75,37 @@ def test_pocket_connect_reads_token_from_the_prompt_without_displaying_it(tmp_pa
     assert (tmp_path / ".pocket/config.json").exists()
 
 
+def test_pocket_connect_shows_a_warning_on_stderr_and_still_succeeds(tmp_path, monkeypatch):
+    import base64
+    import bunri.pocket.cli as pocket_cli
+    token = base64.urlsafe_b64encode(b"x" * 32).decode().rstrip("=")
+    capabilities = {"api": {"major": 1}, "schemas": {"manifest": {"major": 1, "latest": "1.0"}, "library": {"major": 1, "latest": "1.0"}}, "limits": {"media_bytes": 94371840, "json_bytes": 1048576}, "media": {"content_types": ["audio/mpeg"], "hash": "SHA-256", "conditional_json_put": True}}
+    # Short, so that it never wraps, and with brackets that must survive as typed.
+    warning = "警告: [red]権限[/red]"
+    save_config = pocket_cli.save_config
+
+    class Client:
+        def __init__(self, base_url, supplied_token):
+            assert supplied_token == token
+        def capabilities(self): return capabilities
+
+    monkeypatch.setattr(pocket_cli, "PocketHTTPClient", Client)
+    monkeypatch.setattr(pocket_cli, "_stdin_is_tty", lambda: True)
+    monkeypatch.setattr(pocket_cli, "save_config", lambda *args: [*save_config(*args), warning])
+    result = CliRunner().invoke(
+        pocket_cli.app,
+        ["connect", "https://example.invalid", "-o", str(tmp_path)],
+        input=token + "\n",
+        env=_STABLE_TERMINAL,
+    )
+    assert result.exception is None
+    assert result.exit_code == 0
+    assert warning in _plain(result.stderr)
+    assert "警告" not in _plain(result.stdout)
+    assert "Pocket に接続しました: https://example.invalid" in _plain(result.stdout)
+    assert (tmp_path / ".pocket/config.json").exists()
+
+
 def test_pocket_connect_without_a_terminal_reads_nothing_and_saves_nothing(tmp_path, monkeypatch):
     import bunri.pocket.cli as pocket_cli
 

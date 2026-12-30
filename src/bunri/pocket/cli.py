@@ -47,6 +47,7 @@ app = typer.Typer(
     pretty_exceptions_show_locals=False,
 )
 console = Console()
+err_console = Console(stderr=True)
 
 PAN_SPLIT_UNSUPPORTED_NOTICE = "この音源ポケットは L のみ / R のみに未対応です。音源ポケットを更新して再同期すると送られます"
 
@@ -81,7 +82,7 @@ def connect(
             warnings = save_config(output, PocketConfig(base_url, token))
     except SyncLockBusy: _fail(messages.BUSY)
     except (OSError, RuntimeError, ValueError) as exc: _fail(str(exc))
-    for warning in warnings: console.print(warning, stderr=True)
+    for warning in warnings: err_console.print(warning, markup=False, highlight=False)
     config_path = output / ".pocket" / "config.json"
     console.print(f"Pocket に接続しました: {base_url}")
     console.print(f"設定: {config_path}")
