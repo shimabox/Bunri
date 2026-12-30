@@ -79,7 +79,7 @@ cat <<'DONE'
 
   使い方:
     make web          # ブラウザ画面を起動(おすすめ)
-    make separate FILE=曲.mp3   # コマンドラインで直接分離
+    uv run bunri 曲.mp3   # コマンドラインで直接分離
 
   初回の分離時に、分離モデル(約45MB)が自動ダウンロードされます。
 DONE

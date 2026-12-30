@@ -122,7 +122,7 @@ L のみ / R のみは、ギターの定位(左右の位置)が 2 か所に分�
 ターミナルから直接分離する場合はこちら。Web UI と出力形式は同じです。
 
 ```bash
-make separate FILE=song.mp3   # または: uv run bunri song.mp3
+uv run bunri song.mp3
 ```
 
 実行すると `song.mp3` からギター stem を抽出し、`out/song/` に練習用パッケージ一式を生成します:
