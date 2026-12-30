@@ -1846,6 +1846,44 @@ def test_reloaded_preflight_failure_summary_omits_empty_counts(tmp_path):
 
 
 @_needs_browser
+def test_a_page_on_another_port_cannot_start_an_api_read(tmp_path, monkeypatch):
+    """Also shows that the browser says where a request comes from over plain
+    http to a loopback address, which the refusal relies on."""
+    from fastapi import FastAPI
+    from fastapi.responses import HTMLResponse
+    from playwright.sync_api import sync_playwright
+
+    import bunri.web.app as app_module
+    from bunri.pocket.config import PocketConfig, save_config
+
+    out_dir = tmp_path / "out"
+    save_config(out_dir, PocketConfig("https://example.invalid", _FAKE_TOKEN))
+    calls: list[Any] = []
+    monkeypatch.setattr(app_module, "inspect_packages", lambda *args: calls.append(args) or ())
+    app = create_app(out_dir, runner=PageFakeRunner())
+    other = FastAPI()
+    with _running_server(app) as base_url, _running_server(other) as other_url, sync_playwright() as pw:
+        target = f"{base_url}/api/pocket/local"
+
+        @other.get("/")
+        def page_with_an_image() -> HTMLResponse:
+            return HTMLResponse(f'<img src="{target}">')
+
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page()
+            with page.expect_response(target, timeout=_WAIT_MS) as answer:
+                page.goto(other_url + "/")
+            assert answer.value.status == 403
+            assert calls == []
+            # The address itself works: opened by the user, it is answered.
+            assert page.goto(target).status == 200
+            assert len(calls) == 1
+        finally:
+            browser.close()
+
+
+@_needs_browser
 def test_upload_via_input_flows_through_to_a_player_link(tmp_path):
     runner = PageFakeRunner(delay=1.0)
     app = create_app(tmp_path / "out", runner=runner)

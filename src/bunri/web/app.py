@@ -275,8 +275,24 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
     def _effective_port(scheme: str, port: Optional[int]) -> Optional[int]:
         return port if port is not None else _DEFAULT_PORT_BY_SCHEME.get(scheme)
 
+    # Reads need a guard of their own: another site's page can't see the answer
+    # to a GET, but the work behind it (inspecting every package, asking the
+    # Pocket) would run all the same, and a GET carries no Origin header.
+    # Browsers say where a request comes from in Sec-Fetch-Site, which page
+    # script can't set. "none" is the user's own doing (address bar,
+    # bookmark); a missing header is curl, a script or an older browser. Only
+    # /api/ is covered, so that a link on another site can still open the page
+    # or a player.
+    _OWN_FETCH_SITES = {None, "same-origin", "none"}
+
     @app.middleware("http")
     async def _enforce_same_origin(request: Request, call_next):
+        # scope["path"] is what the router matches on.
+        if (
+            request.scope["path"].startswith("/api/")
+            and request.headers.get("sec-fetch-site") not in _OWN_FETCH_SITES
+        ):
+            return PlainTextResponse("Forbidden", status_code=403)
         if request.method in _UNSAFE_METHODS:
             origin = request.headers.get("origin")
             if origin is not None:

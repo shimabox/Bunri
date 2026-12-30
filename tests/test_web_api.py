@@ -2552,6 +2552,68 @@ def test_unparseable_origin_port_is_rejected_with_403_not_500(client):
     assert res.status_code == 403
 
 
+# ---------------------------------------------------------------------------
+# Another site's page cannot start any part of the API, reads included
+# ---------------------------------------------------------------------------
+@pytest.fixture()
+def counted_status(client, monkeypatch):
+    """A connected output directory; `calls` counts the package inspections."""
+    from bunri.pocket.config import PocketConfig, save_config
+
+    save_config(client.out_dir, PocketConfig("https://example.invalid", POCKET_TOKEN))
+    client.calls = []  # type: ignore[attr-defined]
+    monkeypatch.setattr(app_module, "inspect_packages", lambda *args: client.calls.append(args) or ())
+    monkeypatch.setattr(app_module, "list_library_tracks", lambda *_args, **_kwargs: ())
+    return client
+
+
+@pytest.mark.parametrize("path", ["/api/pocket/status", "/api/pocket/local"])
+@pytest.mark.parametrize("site", ["cross-site", "same-site", "something-new", ""])
+def test_api_reads_from_another_site_are_refused_before_any_work(counted_status, path, site):
+    response = counted_status.get(path, headers={"Sec-Fetch-Site": site})
+    assert response.status_code == 403
+    assert response.text == "Forbidden"
+    assert counted_status.calls == []
+
+
+def test_the_whole_api_is_closed_to_another_site(client):
+    headers = {"Sec-Fetch-Site": "cross-site"}
+    for method, path in (
+        ("GET", "/api/songs"),
+        ("GET", "/api/jobs"),
+        ("GET", "/api/nowhere"),
+        ("HEAD", "/api/songs"),
+        ("OPTIONS", "/api/songs"),
+        ("POST", "/api/jobs"),
+        ("DELETE", "/api/songs/s-1"),
+    ):
+        assert client.request(method, path, headers=headers).status_code == 403, (method, path)
+
+
+@pytest.mark.parametrize("path", ["/api/pocket/status", "/api/pocket/local"])
+@pytest.mark.parametrize("headers", [{}, {"Sec-Fetch-Site": "same-origin"}, {"Sec-Fetch-Site": "none"}])
+def test_api_reads_from_this_page_the_address_bar_or_a_script_are_answered(counted_status, path, headers):
+    response = counted_status.get(path, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["connected"] is True
+    assert len(counted_status.calls) == 1
+
+
+def test_a_same_origin_fetch_does_not_excuse_a_foreign_origin(client):
+    response = client.post(
+        "/api/pocket/sync", headers={"Sec-Fetch-Site": "same-origin", "Origin": "http://evil.example.com"}
+    )
+    assert response.status_code == 403
+
+
+def test_the_page_and_a_player_can_be_opened_from_another_site(client):
+    package = client.out_dir / "Song"
+    package.mkdir()
+    (package / "Song.guitar.player.html").write_text("<html>player</html>", encoding="utf-8")
+    for path in ("/", "/packages/Song/Song.guitar.player.html"):
+        assert client.get(path, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
+
+
 def test_timezone_naive_job_file_does_not_break_the_job_list(tmp_path):
     """A hand-written/legacy job record with a timezone-naive started_at and
     no finished_at used to make _elapsed_seconds subtract a naive datetime
