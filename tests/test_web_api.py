@@ -2454,6 +2454,38 @@ def test_a_private_file_cannot_be_written_through_packages(client):
 
 
 # ---------------------------------------------------------------------------
+# No answer can be shown inside another site's frame
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("method", "path", "headers", "status"),
+    [
+        ("GET", "/", {}, 200),
+        ("GET", "/api/songs", {}, 200),
+        ("GET", "/packages/Song/Song.guitar.player.html", {}, 200),
+        ("GET", "/packages/Song/Song.guitar.mp3", {}, 200),
+        ("GET", "/packages/Song/Song.guitar.mp3", {"Range": "bytes=0-3"}, 206),
+        ("GET", "/packages/Song/missing.mp3", {}, 404),
+        ("GET", "/packages/web/uploads/a.mp3", {}, 404),
+        ("GET", "/nowhere", {}, 404),
+        ("POST", "/api/pocket/sync", {"Origin": "http://evil.example.com"}, 403),
+        ("GET", "/api/songs", {"Host": "evil.example.com"}, 400),
+        ("POST", "/", {}, 405),
+    ],
+)
+def test_every_answer_refuses_to_be_framed(client, method, path, headers, status):
+    package = client.out_dir / "Song"
+    package.mkdir()
+    (package / "Song.guitar.player.html").write_text("<html>player</html>", encoding="utf-8")
+    (package / "Song.guitar.mp3").write_bytes(b"fake-audio")
+    response = client.request(method, path, headers=headers)
+    assert response.status_code == status
+    # Nothing but framing is restricted: the page and the player keep loading
+    # their own scripts, styles and audio.
+    assert response.headers.get_list("content-security-policy") == ["frame-ancestors 'none'"]
+    assert response.headers.get_list("x-frame-options") == ["DENY"]
+
+
+# ---------------------------------------------------------------------------
 # CSRF: strict same-origin enforcement on unsafe methods
 # ---------------------------------------------------------------------------
 def _post_job(client, *, origin: str | None):

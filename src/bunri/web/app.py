@@ -303,6 +303,18 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
                     return PlainTextResponse("Forbidden", status_code=403)
         return await call_next(request)
 
+    # Another site could otherwise show this page in an invisible frame and
+    # have the user's clicks land on its buttons. Registered after every other
+    # middleware, which makes it the outermost: the refusals of the inner ones
+    # carry the headers too. Only framing is restricted; what a page or a
+    # player loads is not.
+    @app.middleware("http")
+    async def _refuse_framing(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+        response.headers["X-Frame-Options"] = "DENY"
+        return response
+
     # /packages must expose only the practice packages. out_dir also holds
     # web/ (original uploads, job records, logs) and .cache/ (intermediate
     # stems) -- serving those would hand the uploaded source audio to anyone
