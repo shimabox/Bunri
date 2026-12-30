@@ -125,15 +125,15 @@ export async function runSmoke(args: string[], dependencies: SmokeDependencies):
     headers: uploadHeaders,
   });
   await ok(dependencies.fetch(deleteRequest()), 204, "fixture 曲の削除");
-  const emptyLibrary = await ok(dependencies.fetch(new Request(`${base}/api/v1/library`, { headers: sessionHeaders })), 200, "削除後の空の音源ポケット");
+  const emptyLibrary = await ok(dependencies.fetch(new Request(`${base}/api/v1/library`, { headers: sessionHeaders })), 200, "削除後の空の Bunri Pocket");
   const emptyDocument = await emptyLibrary.json() as { songs?: unknown[] };
-  if (!Array.isArray(emptyDocument.songs) || emptyDocument.songs.length !== 0) throw new Error("スモークテストの検証に失敗しました: 削除後の音源ポケットが空ではありません");
+  if (!Array.isArray(emptyDocument.songs) || emptyDocument.songs.length !== 0) throw new Error("スモークテストの検証に失敗しました: 削除後の Bunri Pocket が空ではありません");
   await ok(dependencies.fetch(deleteRequest()), 204, "fixture 曲の削除再実行");
   const restored = await uploadFixture(dependencies, base, songId, asset, media, manifestBytes, libraryBytes, uploadHeaders);
   if (!restored.mediaPut || !restored.manifestPut || !restored.libraryPut) throw new Error("スモークテストの検証に失敗しました: fixture の再 upload で曲を復元できませんでした");
-  const restoredLibrary = await ok(dependencies.fetch(new Request(`${base}/api/v1/library`, { headers: sessionHeaders })), 200, "復元後の音源ポケット");
+  const restoredLibrary = await ok(dependencies.fetch(new Request(`${base}/api/v1/library`, { headers: sessionHeaders })), 200, "復元後の Bunri Pocket");
   const restoredDocument = await restoredLibrary.json() as { songs?: Array<{ song_id?: string }> };
-  if (!restoredDocument.songs?.some((song) => song.song_id === songId)) throw new Error("スモークテストの検証に失敗しました: 復元後の音源ポケットに fixture 曲がありません");
+  if (!restoredDocument.songs?.some((song) => song.song_id === songId)) throw new Error("スモークテストの検証に失敗しました: 復元後の Bunri Pocket に fixture 曲がありません");
   await ok(dependencies.fetch(new Request(`${base}/api/v1/session`, { method: "DELETE", headers: { ...sessionHeaders, Origin: origin } })), 204, "ログアウト");
   await ok(dependencies.fetch(new Request(`${base}/api/v1/library`)), 401, "ログアウト後の読み取り");
 

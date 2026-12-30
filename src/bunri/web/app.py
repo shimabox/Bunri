@@ -598,7 +598,7 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
             if item.song_id not in local_song_ids
         ]
         if library_error:
-            response.update(state="unknown", message="音源ポケットの状態を確認できません。")
+            response.update(state="unknown", message="Bunri Pocket の状態を確認できません。")
         return response
 
     @app.get("/api/pocket/status")

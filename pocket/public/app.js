@@ -650,7 +650,7 @@ async function loadLibrary(successMessage = "") {
   const request = new AbortController();
   libraryRequest = request;
   const generation = libraryGeneration.begin();
-  setStatus("音源ポケットを読み込んでいます…");
+  setStatus("Bunri Pocket を読み込んでいます…");
   reloadLibrary.disabled = true;
   try {
     const documentValue = await api.libraryOrEmpty(request.signal);

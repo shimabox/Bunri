@@ -1,7 +1,7 @@
 {
   "name": "Bunri Pocket",
   "short_name": "Bunri Pocket",
-  "description": "分離した練習音源を再生する個人用の音源ポケット",
+  "description": "分離した練習音源を再生する個人用のアプリ",
   "lang": "ja",
   "start_url": "/",
   "scope": "/",

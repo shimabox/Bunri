@@ -125,7 +125,7 @@ describe("PWA pan split tracks", () => {
 
   it.each<[string, ManifestInstrument, PanSplitStatus]>([
     ["available", { target: "guitar", label: "ギター", pan_split: "left_right", stems: stems("guitar", ["target", "backing", "left", "right"]) }, { state: "available", reason: null }],
-    ["not_sent", { target: "guitar", label: "ギター", pan_split: "left_right", stems: stems("guitar", ["target", "backing"]) }, { state: "not_sent", reason: "L のみ / R のみは音源ポケットへ送られていません。Bunri で再同期すると使えます。" }],
+    ["not_sent", { target: "guitar", label: "ギター", pan_split: "left_right", stems: stems("guitar", ["target", "backing"]) }, { state: "not_sent", reason: "L のみ / R のみは Bunri Pocket へ送られていません。Bunri で再同期すると使えます。" }],
     ["single", { target: "guitar", label: "ギター", pan_split: "single", stems: stems("guitar", ["target", "backing"]) }, { state: "single", reason: "L/R に分かれていない曲です" }],
     ["unknown", { target: "guitar", label: "ギター", stems: stems("guitar", ["target", "backing"]) }, { state: "unknown", reason: null }],
   ])("reports the %s pan split state", (_name, instrument, expected) => {

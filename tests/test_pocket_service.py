@@ -361,7 +361,7 @@ def test_remote_status_rejects_library_entry_without_manifest(tmp_path):
     status = inspect_remote(package, Client())
     assert status.state == "different"
     assert status.can_sync is False
-    assert status.message == "音源ポケットの状態に不整合があるためアップロードできません。"
+    assert status.message == "Bunri Pocket の状態に不整合があるためアップロードできません。"
 
 
 def test_batch_validates_every_local_package_before_first_http_call(tmp_path):
@@ -624,7 +624,7 @@ def test_status_listing_keeps_local_states_when_capabilities_fail(tmp_path):
     for name in ("Good", "Other"):
         assert statuses[name].state == "unknown"
         assert statuses[name].can_sync is False
-        assert statuses[name].message == "音源ポケットの状態を確認できません。"
+        assert statuses[name].message == "Bunri Pocket の状態を確認できません。"
 
 
 def test_status_listing_reads_the_library_once(tmp_path):

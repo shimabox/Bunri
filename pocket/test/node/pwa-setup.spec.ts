@@ -84,7 +84,7 @@ describe("PWA first-run setup", () => {
     const html = await readFile(new URL("../../public/index.html", import.meta.url), "utf8");
     const app = await readFile(new URL("../../public/app.js", import.meta.url), "utf8");
     for (const id of ["setup-token-panel", "setup-password-panel", "setup-result-panel"]) expect(html).toContain(`id="${id}"`);
-    expect(html).toContain("保存しました。音源ポケットを開く");
+    expect(html).toContain("保存しました。Bunri Pocket を開く");
     expect(html).toContain("アップロードトークンを再発行できます");
     expect(app).toContain("setupTokenInput.value = \"\"");
     expect(app).toContain("setupPasswordInput.value = \"\"");

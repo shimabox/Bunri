@@ -35,21 +35,21 @@ class ConnectResult:
 def _pocket_failure(exc: BaseException) -> str:
     if isinstance(exc, PocketHTTPError):
         messages = {
-            401: "upload token が違います。音源ポケットの設定画面で確認してください。",
-            404: "接続先に音源ポケットの API が見つかりません。URL を確認してください。",
+            401: "upload token が違います。Bunri Pocket の設定画面で確認してください。",
+            404: "接続先に Bunri Pocket の API が見つかりません。URL を確認してください。",
         }
-        return messages.get(exc.status, f"音源ポケットとの通信に失敗しました(HTTP {exc.status})。")
+        return messages.get(exc.status, f"Bunri Pocket との通信に失敗しました(HTTP {exc.status})。")
     if isinstance(exc, OSError):
         # str(exc) can name the host, so it is never used.
-        return "音源ポケットに接続できませんでした。URL を確認してください。"
-    return "音源ポケットの応答を解釈できませんでした。URL を確認してください。"
+        return "Bunri Pocket に接続できませんでした。URL を確認してください。"
+    return "Bunri Pocket の応答を解釈できませんでした。URL を確認してください。"
 
 
 def safe_connect_error(exc: BaseException) -> str:
     """Return a message for a failed connection that holds no secret or URL."""
     if isinstance(exc, ConnectError):
         return str(exc)
-    return "音源ポケットへの接続に失敗しました。"
+    return "Bunri Pocket への接続に失敗しました。"
 
 
 def connect_pocket(

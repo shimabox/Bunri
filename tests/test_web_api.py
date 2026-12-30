@@ -1965,7 +1965,7 @@ def test_pocket_status_distinguishes_library_failure_from_an_empty_shelf(
     assert "state" not in empty
     assert empty["remote_only"] == []
     assert unknown["state"] == "unknown"
-    assert unknown["message"] == "音源ポケットの状態を確認できません。"
+    assert unknown["message"] == "Bunri Pocket の状態を確認できません。"
     assert unknown["remote_only"] == []
     assert "private remote detail" not in str(unknown)
 
@@ -2010,7 +2010,7 @@ def test_pocket_status_survives_a_capabilities_failure_with_unknown_songs(
     for name in ("First", "Second"):
         assert songs[name]["state"] == "unknown"
         assert songs[name]["can_sync"] is False
-        assert songs[name]["message"] == "音源ポケットの状態を確認できません。"
+        assert songs[name]["message"] == "Bunri Pocket の状態を確認できません。"
     # One capabilities read for the listing; the library read is the
     # remote-only list, which is unchanged.
     assert requests == ["capabilities", "library"]
@@ -2862,10 +2862,10 @@ def _connect_failures():
     from bunri.pocket.http import PocketHTTPError
 
     return {
-        "401": (PocketHTTPError(401, "UNAUTHORIZED", _SHELF_URL), "upload token が違います。音源ポケットの設定画面で確認してください。"),
-        "404": (PocketHTTPError(404, None, _SHELF_URL), "接続先に音源ポケットの API が見つかりません。URL を確認してください。"),
-        "500": (PocketHTTPError(500, "INTERNAL", _SHELF_URL), "音源ポケットとの通信に失敗しました(HTTP 500)。"),
-        "os_error": (OSError("getaddrinfo failed for settings-pocket.invalid"), "音源ポケットに接続できませんでした。URL を確認してください。"),
+        "401": (PocketHTTPError(401, "UNAUTHORIZED", _SHELF_URL), "upload token が違います。Bunri Pocket の設定画面で確認してください。"),
+        "404": (PocketHTTPError(404, None, _SHELF_URL), "接続先に Bunri Pocket の API が見つかりません。URL を確認してください。"),
+        "500": (PocketHTTPError(500, "INTERNAL", _SHELF_URL), "Bunri Pocket との通信に失敗しました(HTTP 500)。"),
+        "os_error": (OSError("getaddrinfo failed for settings-pocket.invalid"), "Bunri Pocket に接続できませんでした。URL を確認してください。"),
         "incompatible": ({"api": {"major": 2}}, "Pocket capabilities の api.major が対応していません"),
         "not_an_object": (["api"], "Pocket capabilities に api.major がありません"),
     }
@@ -3126,14 +3126,14 @@ def test_pocket_password_reset_rejects_a_body_that_is_not_json(settings):
 def _probe_failures():
     from bunri.pocket.http import PocketHTTPError
 
-    unsupported = "この音源ポケットは閲覧パスワードの再設定に未対応です。音源ポケットを 0.4.0 以降へ更新してください。"
+    unsupported = "この Bunri Pocket は閲覧パスワードの再設定に未対応です。Bunri Pocket を 0.4.0 以降へ更新してください。"
     return {
         "older": ({"api": {"major": 1}, "features": {"pan_split": True}}, 409, unsupported),
         "flag_off": ({"api": {"major": 1}, "features": {"password_reset": False}}, 409, unsupported),
-        "list": (["features"], 502, "音源ポケットの対応状況を確認できませんでした。"),
-        "text": ("password_reset", 502, "音源ポケットの対応状況を確認できませんでした。"),
-        "os_error": (OSError("cannot reach settings-pocket.invalid"), 502, "音源ポケットに接続できませんでした。"),
-        "401": (PocketHTTPError(401, "UNAUTHORIZED", _SHELF_URL), 502, "upload token が無効です。音源ポケットで token を再発行した場合は接続し直してください。"),
+        "list": (["features"], 502, "Bunri Pocket の対応状況を確認できませんでした。"),
+        "text": ("password_reset", 502, "Bunri Pocket の対応状況を確認できませんでした。"),
+        "os_error": (OSError("cannot reach settings-pocket.invalid"), 502, "Bunri Pocket に接続できませんでした。"),
+        "401": (PocketHTTPError(401, "UNAUTHORIZED", _SHELF_URL), 502, "upload token が無効です。Bunri Pocket で token を再発行した場合は接続し直してください。"),
     }
 
 
@@ -3156,9 +3156,9 @@ def _reset_rejections():
     from bunri.pocket.http import PocketHTTPError
 
     return {
-        "401": (PocketHTTPError(401, "UNAUTHORIZED", _SHELF_URL), "upload token が無効です。音源ポケットで token を再発行した場合は接続し直してください。"),
-        "404": (PocketHTTPError(404, "NOT_FOUND", _SHELF_URL), "音源ポケットに再設定の経路がありません。音源ポケットを 0.4.0 以降へ更新するか、接続先 URL を確認してください。"),
-        "422": (PocketHTTPError(422, "UNSUPPORTED_KDF", _SHELF_URL), "この Bunri の鍵導出方式を音源ポケットが受け付けません。Bunri を更新してください。"),
+        "401": (PocketHTTPError(401, "UNAUTHORIZED", _SHELF_URL), "upload token が無効です。Bunri Pocket で token を再発行した場合は接続し直してください。"),
+        "404": (PocketHTTPError(404, "NOT_FOUND", _SHELF_URL), "Bunri Pocket に再設定の経路がありません。Bunri Pocket を 0.4.0 以降へ更新するか、接続先 URL を確認してください。"),
+        "422": (PocketHTTPError(422, "UNSUPPORTED_KDF", _SHELF_URL), "この Bunri の鍵導出方式を Bunri Pocket が受け付けません。Bunri を更新してください。"),
     }
 
 
@@ -3188,7 +3188,7 @@ def test_pocket_password_reset_503_is_retry_later(settings):
     assert response.json() == {
         "state": "retry_later",
         "via": "response",
-        "messages": ["音源ポケットの認証情報または保存領域を利用できませんでした。時間をおいて同じ操作を再実行してください。"],
+        "messages": ["Bunri Pocket の認証情報または保存領域を利用できませんでした。時間をおいて同じ操作を再実行してください。"],
     }
     assert settings.pocket.auth_calls == 0
     _assert_no_pocket_secrets(response)
@@ -3197,9 +3197,9 @@ def test_pocket_password_reset_503_is_retry_later(settings):
 @pytest.mark.parametrize(
     ("params", "state", "calls", "first_line"),
     [
-        ([FakePocketClient.MATCH], "completed", 1, "音源ポケットからの応答を確認できなかったため、結果を問い合わせました。再設定は完了していました。"),
-        (["AAECAwQFBgcICQoLDA0ODw"] * 3, "not_applied", 3, "音源ポケットからの応答を確認できなかったため、結果を問い合わせました。再設定は反映されていません。閲覧パスワードは以前のままです。"),
-        ([], "unknown", 3, "音源ポケットからの応答を確認できなかったため、結果を問い合わせましたが、確認できませんでした。"),
+        ([FakePocketClient.MATCH], "completed", 1, "Bunri Pocket からの応答を確認できなかったため、結果を問い合わせました。再設定は完了していました。"),
+        (["AAECAwQFBgcICQoLDA0ODw"] * 3, "not_applied", 3, "Bunri Pocket からの応答を確認できなかったため、結果を問い合わせました。再設定は反映されていません。閲覧パスワードは以前のままです。"),
+        ([], "unknown", 3, "Bunri Pocket からの応答を確認できなかったため、結果を問い合わせましたが、確認できませんでした。"),
     ],
 )
 def test_pocket_password_reset_settles_a_lost_response_by_asking(settings, params, state, calls, first_line):

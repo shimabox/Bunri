@@ -277,7 +277,7 @@ def test_other_capabilities_mean_an_older_pocket(value):
         check_password_reset_support(value)
     assert caught.value.kind == "unsupported"
     assert safe_probe_error(caught.value) == (
-        "この音源ポケットは閲覧パスワードの再設定に未対応です。音源ポケットを 0.4.0 以降へ更新してください。"
+        "この Bunri Pocket は閲覧パスワードの再設定に未対応です。Bunri Pocket を 0.4.0 以降へ更新してください。"
         "閲覧パスワードは変わっていません。"
     )
 
@@ -288,22 +288,22 @@ def test_unreadable_capabilities_are_not_called_unsupported(value):
         check_password_reset_support(value)
     assert caught.value.kind == "undetermined"
     message = safe_probe_error(caught.value)
-    assert message == "音源ポケットの対応状況を確認できませんでした。閲覧パスワードは変わっていません。"
+    assert message == "Bunri Pocket の対応状況を確認できませんでした。閲覧パスワードは変わっていません。"
     assert "未対応" not in message
 
 
 @pytest.mark.parametrize(
     ("exc", "expected"),
     [
-        (PocketHTTPError(401, "UNAUTHORIZED", URL), "upload token が無効です。音源ポケットで token を再発行した場合は接続し直してください。"),
-        (PocketHTTPError(404, None, URL), "接続先に音源ポケットの API が見つかりません。接続先 URL を確認してください。"),
-        (PocketHTTPError(429, "RATE_LIMITED", URL), "音源ポケットが要求を制限しました。しばらく待って再実行してください。"),
-        (PocketHTTPError(429, "RATE_LIMITED", URL, retry_after="30"), "音源ポケットが要求を制限しました。しばらく待って再実行してください。(目安: 30 秒後)"),
-        (PocketHTTPError(503, "AUTH_UNAVAILABLE", URL), "音源ポケットを利用できません。時間をおいて再実行してください。"),
-        (PocketHTTPError(500, "INTERNAL", URL), "音源ポケットとの通信に失敗しました(HTTP 500 INTERNAL)。"),
-        (PocketHTTPError(500, None, URL), "音源ポケットとの通信に失敗しました(HTTP 500)。"),
-        (PocketHTTPError(500, "[red]not a code[/red]", URL), "音源ポケットとの通信に失敗しました(HTTP 500)。"),
-        (OSError("getaddrinfo failed for pocket.invalid"), "音源ポケットに接続できませんでした。"),
+        (PocketHTTPError(401, "UNAUTHORIZED", URL), "upload token が無効です。Bunri Pocket で token を再発行した場合は接続し直してください。"),
+        (PocketHTTPError(404, None, URL), "接続先に Bunri Pocket の API が見つかりません。接続先 URL を確認してください。"),
+        (PocketHTTPError(429, "RATE_LIMITED", URL), "Bunri Pocket が要求を制限しました。しばらく待って再実行してください。"),
+        (PocketHTTPError(429, "RATE_LIMITED", URL, retry_after="30"), "Bunri Pocket が要求を制限しました。しばらく待って再実行してください。(目安: 30 秒後)"),
+        (PocketHTTPError(503, "AUTH_UNAVAILABLE", URL), "Bunri Pocket を利用できません。時間をおいて再実行してください。"),
+        (PocketHTTPError(500, "INTERNAL", URL), "Bunri Pocket との通信に失敗しました(HTTP 500 INTERNAL)。"),
+        (PocketHTTPError(500, None, URL), "Bunri Pocket との通信に失敗しました(HTTP 500)。"),
+        (PocketHTTPError(500, "[red]not a code[/red]", URL), "Bunri Pocket との通信に失敗しました(HTTP 500)。"),
+        (OSError("getaddrinfo failed for pocket.invalid"), "Bunri Pocket に接続できませんでした。"),
     ],
 )
 def test_probe_failures_say_the_password_is_unchanged(exc, expected):
@@ -481,7 +481,7 @@ def test_confirm_reads_attempts_and_interval_when_called(monkeypatch):
 # --------------------------------------------------------------------------
 
 AFTER_COMPLETION = [
-    "音源ポケットにログインしていたすべての端末はログアウトされました。新しいパスワードで入り直してください。",
+    "Bunri Pocket にログインしていたすべての端末はログアウトされました。新しいパスワードで入り直してください。",
     "直前にログインに失敗していた場合は、待ち時間(最大 60 秒)が明けるまでログインできないことがあります。",
     "曲と upload token、Bunri の接続設定はそのままです。",
 ]
@@ -493,41 +493,41 @@ def test_completed_wording():
         "閲覧パスワードを決め直しました。", *AFTER_COMPLETION,
     ]
     assert outcome_messages(ResetOutcome("completed", "auth_params", OSError("x"))) == [
-        "音源ポケットからの応答を確認できなかったため、結果を問い合わせました。再設定は完了していました。",
+        "Bunri Pocket からの応答を確認できなかったため、結果を問い合わせました。再設定は完了していました。",
         *AFTER_COMPLETION,
     ]
 
 
 def test_wording_after_asking_for_the_result():
     assert outcome_messages(ResetOutcome("not_applied", "auth_params", OSError("x"))) == [
-        "音源ポケットからの応答を確認できなかったため、結果を問い合わせました。再設定は反映されていません。閲覧パスワードは以前のままです。",
+        "Bunri Pocket からの応答を確認できなかったため、結果を問い合わせました。再設定は反映されていません。閲覧パスワードは以前のままです。",
         "同じ操作をもう一度実行してください。再実行では今回と同じパスワードを使ってください(遅れて届いた前回の要求が後から反映されても結果が変わらないようにするため)。",
     ]
     assert outcome_messages(ResetOutcome("unknown", "auth_params", OSError("x"))) == [
-        "音源ポケットからの応答を確認できなかったため、結果を問い合わせましたが、確認できませんでした。",
+        "Bunri Pocket からの応答を確認できなかったため、結果を問い合わせましたが、確認できませんでした。",
         "再設定が完了したかどうかは分かりません。新しいパスワードでログインできれば完了しています。古いパスワードで入れる場合は完了していません。同じ操作をもう一度実行しても安全です。再実行では今回と同じパスワードを使ってください。",
     ]
     assert outcome_messages(ResetOutcome("retry_later", "response", PocketHTTPError(503, "AUTH_UNAVAILABLE", URL))) == [
-        "音源ポケットの認証情報または保存領域を利用できませんでした。時間をおいて同じ操作を再実行してください。",
+        "Bunri Pocket の認証情報または保存領域を利用できませんでした。時間をおいて同じ操作を再実行してください。",
     ]
 
 
 REJECTIONS = [
-    (PocketHTTPError(401, "UNAUTHORIZED", URL), "upload token が無効です。音源ポケットで token を再発行した場合は接続し直してください。"),
-    (PocketHTTPError(403, "ORIGIN_MISMATCH", URL), "音源ポケットが Origin の不一致として拒否しました。接続先 URL と音源ポケットの設定を確認してください。"),
-    (PocketHTTPError(403, None, URL), "音源ポケットの手前で要求が拒否されました(HTTP 403)。接続先の保護設定を確認してください。"),
-    (PocketHTTPError(404, "NOT_FOUND", URL), "音源ポケットに再設定の経路がありません。音源ポケットを 0.4.0 以降へ更新するか、接続先 URL を確認してください。"),
-    (PocketHTTPError(422, "UNSUPPORTED_KDF", URL), "この Bunri の鍵導出方式を音源ポケットが受け付けません。Bunri を更新してください。"),
-    (PocketHTTPError(422, "INVALID_REQUEST", URL), "音源ポケットが要求の形式を拒否しました(HTTP 422 INVALID_REQUEST)。Bunri と音源ポケットの版の組み合わせを確認してください。"),
-    (PocketHTTPError(400, "INVALID_JSON", URL), "音源ポケットが要求の形式を拒否しました(HTTP 400 INVALID_JSON)。Bunri と音源ポケットの版の組み合わせを確認してください。"),
-    (PocketHTTPError(405, None, URL), "音源ポケットが要求の形式を拒否しました(HTTP 405)。Bunri と音源ポケットの版の組み合わせを確認してください。"),
-    (PocketHTTPError(411, None, URL), "音源ポケットが要求の形式を拒否しました(HTTP 411)。Bunri と音源ポケットの版の組み合わせを確認してください。"),
-    (PocketHTTPError(413, "PAYLOAD_TOO_LARGE", URL), "音源ポケットが要求の形式を拒否しました(HTTP 413 PAYLOAD_TOO_LARGE)。Bunri と音源ポケットの版の組み合わせを確認してください。"),
-    (PocketHTTPError(415, "UNSUPPORTED_MEDIA_TYPE", URL), "音源ポケットが要求の形式を拒否しました(HTTP 415 UNSUPPORTED_MEDIA_TYPE)。Bunri と音源ポケットの版の組み合わせを確認してください。"),
-    (PocketHTTPError(429, "RATE_LIMITED", URL, retry_after="12"), "音源ポケットが要求を制限しました。しばらく待って再実行してください。(目安: 12 秒後)"),
-    (PocketHTTPError(429, "RATE_LIMITED", URL), "音源ポケットが要求を制限しました。しばらく待って再実行してください。"),
-    (PocketHTTPError(409, "CONFLICT", URL), "音源ポケットが要求を拒否しました(HTTP 409 CONFLICT)。"),
-    (PocketHTTPError(418, "<script>alert(1)</script>", URL), "音源ポケットが要求を拒否しました(HTTP 418)。"),
+    (PocketHTTPError(401, "UNAUTHORIZED", URL), "upload token が無効です。Bunri Pocket で token を再発行した場合は接続し直してください。"),
+    (PocketHTTPError(403, "ORIGIN_MISMATCH", URL), "Bunri Pocket が Origin の不一致として拒否しました。接続先 URL と Bunri Pocket の設定を確認してください。"),
+    (PocketHTTPError(403, None, URL), "Bunri Pocket の手前で要求が拒否されました(HTTP 403)。接続先の保護設定を確認してください。"),
+    (PocketHTTPError(404, "NOT_FOUND", URL), "Bunri Pocket に再設定の経路がありません。Bunri Pocket を 0.4.0 以降へ更新するか、接続先 URL を確認してください。"),
+    (PocketHTTPError(422, "UNSUPPORTED_KDF", URL), "この Bunri の鍵導出方式を Bunri Pocket が受け付けません。Bunri を更新してください。"),
+    (PocketHTTPError(422, "INVALID_REQUEST", URL), "Bunri Pocket が要求の形式を拒否しました(HTTP 422 INVALID_REQUEST)。Bunri と Bunri Pocket の版の組み合わせを確認してください。"),
+    (PocketHTTPError(400, "INVALID_JSON", URL), "Bunri Pocket が要求の形式を拒否しました(HTTP 400 INVALID_JSON)。Bunri と Bunri Pocket の版の組み合わせを確認してください。"),
+    (PocketHTTPError(405, None, URL), "Bunri Pocket が要求の形式を拒否しました(HTTP 405)。Bunri と Bunri Pocket の版の組み合わせを確認してください。"),
+    (PocketHTTPError(411, None, URL), "Bunri Pocket が要求の形式を拒否しました(HTTP 411)。Bunri と Bunri Pocket の版の組み合わせを確認してください。"),
+    (PocketHTTPError(413, "PAYLOAD_TOO_LARGE", URL), "Bunri Pocket が要求の形式を拒否しました(HTTP 413 PAYLOAD_TOO_LARGE)。Bunri と Bunri Pocket の版の組み合わせを確認してください。"),
+    (PocketHTTPError(415, "UNSUPPORTED_MEDIA_TYPE", URL), "Bunri Pocket が要求の形式を拒否しました(HTTP 415 UNSUPPORTED_MEDIA_TYPE)。Bunri と Bunri Pocket の版の組み合わせを確認してください。"),
+    (PocketHTTPError(429, "RATE_LIMITED", URL, retry_after="12"), "Bunri Pocket が要求を制限しました。しばらく待って再実行してください。(目安: 12 秒後)"),
+    (PocketHTTPError(429, "RATE_LIMITED", URL), "Bunri Pocket が要求を制限しました。しばらく待って再実行してください。"),
+    (PocketHTTPError(409, "CONFLICT", URL), "Bunri Pocket が要求を拒否しました(HTTP 409 CONFLICT)。"),
+    (PocketHTTPError(418, "<script>alert(1)</script>", URL), "Bunri Pocket が要求を拒否しました(HTTP 418)。"),
 ]
 
 
