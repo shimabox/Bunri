@@ -19,6 +19,7 @@ export async function login(request: Request, env: Env, store: ObjectStore): Pro
   if (!isSameOrigin(request, true)) return errorResponse("ORIGIN_MISMATCH");
   const proof = await verifyPasswordProof(request, env, store, auth, LOGIN_LANE);
   if (proof instanceof Response) return proof;
+  proof.mac.fill(0);
   try {
     const cookie = await createSession(auth.session_generation, env.SESSION_HMAC_KEY);
     return new Response(null, { status: 204, headers: { "Set-Cookie": sessionCookie(cookie), "Cache-Control": "no-store" } });

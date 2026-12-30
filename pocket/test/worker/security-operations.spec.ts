@@ -1,7 +1,9 @@
 import { exports as workerExports } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
-import { encodeBase64Url, sha256Utf8 } from "../../src/auth/credentials";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { decodeBase64Url, encodeBase64Url, sha256Utf8 } from "../../src/auth/credentials";
 import { createSession } from "../../src/auth/session";
+import type { Env } from "../../src/env";
+import workerModule from "../../src/index";
 import { AUTH_KEY, THROTTLE_KEY } from "../../src/protocol/keys";
 import { stableJson } from "../../src/protocol/stable-json";
 import { logoutAllSessions, rotateUploadToken } from "../../src/routes/security";
@@ -11,11 +13,14 @@ import { MemoryObjectStore } from "../helpers/memory-object-store";
 import libraryDocument from "../../fixtures/protocol-v1/valid/library-v1.json";
 
 const worker = (workerExports as unknown as { default: { fetch(request: Request): Promise<Response> } }).default;
+// Called directly instead of through the exports, so that spies on the globals also apply to the routes.
+const sameIsolateWorker = workerModule as unknown as { fetch(request: Request, env: Env): Promise<Response> };
 const origin = "https://example.test";
 const allowedEnv = { ...fixtureEnv, LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } };
 
 describe("security operations", () => {
   beforeEach(seedAuth);
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it("invalidates every existing cookie, clears the requester cookie, and permits a new login", async () => {
     const first = await loginCookie(worker);
@@ -173,20 +178,125 @@ describe("security operations", () => {
     expect(response.headers.get("Set-Cookie")).toBeNull();
   });
 
-  it("re-evaluates CAS conflicts without losing token updates or double-incrementing generation", async () => {
-    const tokenStore = await memoryStore();
-    const tokenCookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
-    tokenStore.conflictKey = AUTH_KEY;
-    tokenStore.conflicts = 1;
-    tokenStore.onConflict = async () => {
-      const current = JSON.parse(tokenStore.text(AUTH_KEY)!);
-      await tokenStore.put(AUTH_KEY, stableJson({ ...current, session_generation: 2, future_field: "kept" }));
-    };
-    const tokenResponse = await rotateUploadToken(proofRequest("/api/v1/upload-token/rotate", tokenCookie), allowedEnv, tokenStore);
-    expect(tokenResponse.status).toBe(200);
-    expect(JSON.parse(tokenStore.text(AUTH_KEY)!)).toMatchObject({ session_generation: 2, future_field: "kept" });
-    expect(JSON.parse(tokenStore.text(AUTH_KEY)!).upload_token_hash).not.toEqual(authObject.upload_token_hash);
+  it.each([
+    ["session generation", { session_generation: 2 }, "UNAUTHENTICATED"],
+    ["password", { password_mac: { ...authObject.password_mac, digest: encodeBase64Url(new Uint8Array(32).fill(9)) } }, "INVALID_CREDENTIALS"],
+  ])("never writes a rotation when the %s changes between the proof and the first read for the write", async (_name, competingFields, code) => {
+    const store = await memoryStore(AuthReplacedAfterProofStore);
+    const cookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    const competing = stableJson({ ...authObject, ...competingFields });
+    store.replacement = competing;
+    const response = await rotateUploadToken(proofRequest("/api/v1/upload-token/rotate", cookie), allowedEnv, store);
+    expect(response.status).toBe(401);
+    const body = await response.text();
+    expect(JSON.parse(body)).toMatchObject({ error: { code } });
+    expect(body).not.toContain("upload_token");
+    if (code === "UNAUTHENTICATED") expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    else expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(conditionalAuthPuts(store)).toEqual([]);
+    expect(store.text(AUTH_KEY)).toBe(competing);
+  });
 
+  it.each(["generating", "encoding"])("zeroes the proven MAC when %s the new token fails", async (step) => {
+    const cookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    const sign = crypto.subtle.sign.bind(crypto.subtle);
+    let mac: Uint8Array | undefined;
+    vi.spyOn(crypto.subtle, "sign").mockImplementation(async (algorithm, key, data) => {
+      const signature = await sign(algorithm, key, data);
+      // The route works on this same buffer, so its final content is visible here.
+      if (encodeBase64Url(data as Uint8Array) === derivedKey) mac = new Uint8Array(signature);
+      return signature;
+    });
+    let macAtFailure: string | undefined;
+    const fail = (): never => {
+      macAtFailure = mac?.join();
+      throw new Error("injected token failure");
+    };
+    vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+      if (step === "generating") return fail();
+      vi.spyOn(globalThis, "btoa").mockImplementationOnce(fail);
+      return array;
+    });
+
+    const response = await sameIsolateWorker.fetch(proofRequest("/api/v1/upload-token/rotate", cookie), allowedEnv);
+    vi.restoreAllMocks();
+    expect(macAtFailure).toBe(decodeBase64Url(authObject.password_mac.digest, 32).join());
+    expect(mac).toEqual(new Uint8Array(32));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "STORAGE_UNAVAILABLE" } });
+    const stored = await fixtureEnv.POCKET_BUCKET.get(AUTH_KEY);
+    expect(await stored!.text()).toBe(stableJson(authObject));
+  });
+
+  it("re-checks the session against the snapshot a rotation writes to", async () => {
+    const store = await memoryStore();
+    const staleEtag = (await store.head(AUTH_KEY))!.etag;
+    const cookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    const competing = stableJson({ ...authObject, session_generation: 2, future_field: "kept" });
+    store.conflictKey = AUTH_KEY;
+    store.conflicts = 1;
+    store.onConflict = async () => { await store.put(AUTH_KEY, competing); };
+    const response = await rotateUploadToken(proofRequest("/api/v1/upload-token/rotate", cookie), allowedEnv, store);
+    expect(response.status).toBe(401);
+    const body = await response.text();
+    expect(JSON.parse(body)).toMatchObject({ error: { code: "UNAUTHENTICATED" } });
+    expect(body).not.toContain("upload_token");
+    expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect(conditionalAuthPuts(store)).toEqual([{ etagMatches: staleEtag }]);
+    expect(store.text(AUTH_KEY)).toBe(competing);
+  });
+
+  it("re-checks the proven password against the snapshot a rotation writes to without another throttle attempt", async () => {
+    const store = await memoryStore();
+    const staleEtag = (await store.head(AUTH_KEY))!.etag;
+    const cookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    const competing = stableJson({
+      ...authObject,
+      kdf: { ...authObject.kdf, salt: encodeBase64Url(new Uint8Array(16).fill(7)) },
+      password_mac: { ...authObject.password_mac, digest: encodeBase64Url(new Uint8Array(32).fill(9)) },
+    });
+    store.conflictKey = AUTH_KEY;
+    store.conflicts = 1;
+    store.onConflict = async () => { await store.put(AUTH_KEY, competing); };
+    const response = await rotateUploadToken(proofRequest("/api/v1/upload-token/rotate", cookie), allowedEnv, store);
+    expect(response.status).toBe(401);
+    const body = await response.text();
+    expect(JSON.parse(body)).toMatchObject({ error: { code: "INVALID_CREDENTIALS" } });
+    expect(body).not.toContain("upload_token");
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(conditionalAuthPuts(store)).toEqual([{ etagMatches: staleEtag }]);
+    expect(store.text(AUTH_KEY)).toBe(competing);
+    expect(JSON.parse(store.text(reauthThrottleKey)!)).toMatchObject({ failures: 0, not_before: null });
+    expect(store.puts.filter((put) => put.key === reauthThrottleKey && put.condition !== undefined)).toHaveLength(2);
+  });
+
+  it.each([
+    ["an unrelated field", { future_field: "kept" }],
+    ["another token hash", { future_field: "kept", upload_token_hash: { algorithm: "SHA-256", digest: encodeBase64Url(new Uint8Array(32).fill(5)) } }],
+  ])("retries a rotation that conflicts with a change to %s", async (_name, competingFields) => {
+    const store = await memoryStore();
+    const staleEtag = (await store.head(AUTH_KEY))!.etag;
+    let competingEtag: string | undefined;
+    const cookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    store.conflictKey = AUTH_KEY;
+    store.conflicts = 1;
+    store.onConflict = async () => {
+      await store.put(AUTH_KEY, stableJson({ ...authObject, ...competingFields }));
+      competingEtag = (await store.head(AUTH_KEY))!.etag;
+    };
+    const response = await rotateUploadToken(proofRequest("/api/v1/upload-token/rotate", cookie), allowedEnv, store);
+    expect(response.status).toBe(200);
+    expect(competingEtag).not.toBe(staleEtag);
+    expect(conditionalAuthPuts(store)).toEqual([{ etagMatches: staleEtag }, { etagMatches: competingEtag }]);
+    const { upload_token: token } = await response.json() as { upload_token: string };
+    expect(JSON.parse(store.text(AUTH_KEY)!)).toEqual({
+      ...authObject,
+      future_field: "kept",
+      upload_token_hash: { algorithm: "SHA-256", digest: encodeBase64Url(await sha256Utf8(token)) },
+    });
+  });
+
+  it("re-evaluates CAS conflicts without losing token updates or double-incrementing generation", async () => {
     const logoutStore = await memoryStore();
     const logoutCookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
     logoutStore.conflictKey = AUTH_KEY;
@@ -267,6 +377,27 @@ async function memoryStore<T extends MemoryObjectStore = MemoryObjectStore>(Stor
     await store.put(key, stableJson({ failures: 0, not_before: null, updated_at: new Date().toISOString(), version: 1 }));
   }
   return store;
+}
+
+function conditionalAuthPuts(store: MemoryObjectStore): Array<ObjectCondition | undefined> {
+  return store.puts.filter((put) => put.key === AUTH_KEY && put.condition !== undefined).map((put) => put.condition);
+}
+
+// Replaces the auth document as soon as the proof is committed, before anything reads it again.
+class AuthReplacedAfterProofStore extends MemoryObjectStore {
+  replacement: string | undefined;
+  private proofWrites = 0;
+
+  override async put(...args: Parameters<MemoryObjectStore["put"]>): ReturnType<MemoryObjectStore["put"]> {
+    const result = await super.put(...args);
+    const [key, , options] = args;
+    if (key === reauthThrottleKey && options?.onlyIf !== undefined) {
+      this.proofWrites += 1;
+      // The first conditional write reserves the attempt and the second commits its outcome.
+      if (this.proofWrites === 2) await super.put(AUTH_KEY, this.replacement!);
+    }
+    return result;
+  }
 }
 
 class ThrottleReadBarrierStore extends MemoryObjectStore {

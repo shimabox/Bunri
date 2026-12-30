@@ -41,13 +41,14 @@ export const REAUTH_LANE: PasswordProofLane = {
 
 export interface PasswordProofPreconditions { lane: PasswordProofLane; throttle: ThrottleSnapshot }
 
+// A successful result carries the MAC of the derived key; the caller zeroes it after use.
 export async function verifyPasswordProof(
   request: Request,
   env: Env,
   store: ObjectStore,
   auth: AuthConfig,
   lane: PasswordProofLane,
-): Promise<true | Response> {
+): Promise<{ mac: Uint8Array } | Response> {
   const preconditions = await checkPasswordProofPreconditions(request, env, store, lane);
   if (preconditions instanceof Response) return preconditions;
 
@@ -62,10 +63,7 @@ export async function verifyPasswordProof(
     return errorResponse("BAD_REQUEST");
   }
 
-  const proof = await concludePasswordProof(env, store, auth, derived, preconditions);
-  if (proof instanceof Response) return proof;
-  proof.mac.fill(0);
-  return true;
+  return concludePasswordProof(env, store, auth, derived, preconditions);
 }
 
 // Everything that is decided before the body is read: the rate limiter, the JSON headers, and the throttle wait.
