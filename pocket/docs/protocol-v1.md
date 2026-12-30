@@ -294,6 +294,8 @@ password 証明と setup token の試行は、2つの枠に分けて数えます
 
 ## API
 
+静的ファイル（PWA の画面）の応答には `Strict-Transport-Security: max-age=31536000` を付けます。`includeSubDomains` と `preload` は付けません。API の応答には付けず、Worker は要求の scheme を検査しません。
+
 prefix は `/api/v1/` です。未知の route は 404 を返します。既知の route に対する未対応 method は 405 と `Allow` を返します。JSON response は、private read response を除き、`Content-Type: application/json; charset=utf-8` と `Cache-Control: no-store` を使用します。error は次の形式です。
 
 ```json

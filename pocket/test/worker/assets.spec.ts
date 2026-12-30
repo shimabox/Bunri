@@ -13,6 +13,14 @@ describe("static PWA routing", () => {
     expect(await manifest.json()).toMatchObject({ name: "Bunri Pocket", short_name: "Bunri Pocket", lang: "ja", scope: "/", display: "standalone" });
   });
 
+  it("adds the transport security header to static responses and not to API responses", async () => {
+    const index = await worker.fetch(new Request("https://example.test/"));
+    expect(index.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
+    expect(index.headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+    const api = await worker.fetch(new Request("https://example.test/api/v1/unknown"));
+    expect(api.headers.get("Strict-Transport-Security")).toBeNull();
+  });
+
   it("serves the SVG favicon", async () => {
     const response = await worker.fetch(new Request("https://example.test/favicon.svg"));
     expect(response.status).toBe(200);

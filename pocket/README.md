@@ -157,6 +157,12 @@ Bunri が Bunri Pocket へ接続済みなら、Bunri の閲覧パスワード再
 
 独自ドメインを使う場合は、[Cloudflare Workers の Custom Domains 公式手順](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)を確認してください。Dashboard の画面名や遷移、DNS / TLS の表示と処理は変更される可能性があるため、この README では固定しません。ドメイン名やアカウント固有値をリポジトリへ commit しないでください。
 
+Bunri Pocket は HTTPS だけで使います。0.7.3 以降、画面の応答に `Strict-Transport-Security: max-age=31536000` を付けるので、一度 HTTPS で開いたブラウザーは、その後1年間、同じホスト名へ http では接続しません。サブドメインには及びません。
+
+独自ドメインでは、Cloudflare のゾーンの「Always Use HTTPS」を有効にすることを勧めます([公式手順](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/))。http で届いた要求が https へ移ります。ブックマークやリンクは `https://` で作ってください。
+
+このホスト名を、後で HTTPS に対応しない用途へ使い回すと、Bunri Pocket を開いたことのあるブラウザーからは、最長1年開けません。
+
 ## 使用量アラート
 
 想定外の利用に早く気付くため、Cloudflare の [Budget alerts 公式手順](https://developers.cloudflare.com/billing/manage/budget-alerts/)を参照して、利用可能なら金額のしきい値と通知先を設定してください。アカウント別の対応状況や現行の設定項目は公式手順で確認し、[Billable Usage](https://developers.cloudflare.com/billing/manage/billable-usage/) も定期的に確認してください。
