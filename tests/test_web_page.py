@@ -101,7 +101,7 @@ def _running_server(app):
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
 
-    deadline = time.time() + 10
+    deadline = time.time() + 30
     while not server.started and thread.is_alive() and time.time() < deadline:
         time.sleep(0.02)
     assert server.started, "uvicorn server failed to start in time"
@@ -129,6 +129,13 @@ def _chromium_available() -> bool:
 _HAVE_BROWSER = _chromium_available()
 _needs_browser = pytest.mark.skipif(not _HAVE_BROWSER, reason="playwright chromium not available")
 
+# How long to wait for something that is bound to happen. Generous, because a
+# busy machine is slow; a wait ends as soon as its condition holds.
+_WAIT_MS = 30_000
+# How long a stand-in holds back unless released: longer than all the waits of
+# one test together, so that it never lets go first.
+_HOLD_SECONDS = 300
+
 
 @contextlib.contextmanager
 def _open_page(base_url: str, *, before_goto: Callable[[Any], None] | None = None):
@@ -143,11 +150,20 @@ def _open_page(base_url: str, *, before_goto: Callable[[Any], None] | None = Non
             page.goto(base_url + "/")
             page.wait_for_function(
                 "window.__bunriWeb && typeof window.__bunriWeb.getJobs === 'function'",
-                timeout=10_000,
+                timeout=_WAIT_MS,
             )
             yield page
         finally:
             browser.close()
+
+
+def _wait_until(page, condition: Callable[[], Any]) -> None:
+    """Wait for something a route handler records, which happens after the
+    request has been seen. The page must keep running for that."""
+    deadline = time.monotonic() + _WAIT_MS / 1000
+    while not condition():
+        assert time.monotonic() < deadline, "timed out"
+        page.wait_for_timeout(10)
 
 
 def _upload_from_page(page, audio_path: Path, *, targets: tuple[str, ...] = ("guitar",)) -> None:
@@ -651,7 +667,7 @@ def test_pocket_connection_and_checking_render_before_status_responds(tmp_path):
         page.wait_for_function(
             "previous => document.getElementById('sw-pocket-count').textContent !== previous",
             arg=first_count,
-            timeout=5_000,
+            timeout=5_000,  # it changes every second
         )
 
 
@@ -744,7 +760,7 @@ def test_pocket_upload_and_delete_stay_usable_while_status_is_being_checked(tmp_
         page.locator("button.sw-job-toggle").click()
         assert page.locator(".sw-pocket-row .sw-badge").text_content() == "確認中"
 
-        with page.expect_request("**/api/pocket/sync/*"):
+        with page.expect_response("**/api/pocket/sync/*"):
             page.locator(".sw-pocket-row button").click()
         assert posts == [
             f"{base_url}/api/pocket/sync/{digest[:12]}?pocket_fingerprint={fingerprint}"
@@ -801,6 +817,7 @@ def test_pocket_recheck_drops_what_the_failed_check_said(tmp_path):
         page.wait_for_function(
             "!document.querySelector('.sw-pocket-row button').disabled"
         )
+        _wait_until(page, lambda: len(calls) >= 2)
         assert len(calls) == 2
         assert page.locator("#sw-pocket-refresh").get_attribute("aria-busy") == "true"
         assert page.locator(".sw-pocket-row .sw-badge").text_content() == "確認中"
@@ -839,6 +856,7 @@ def test_pocket_header_buttons_keep_their_place_when_the_note_changes(
         )
         while_checking = boxes(page)
 
+        _wait_until(page, lambda: held)
         held[0].fulfill(
             status=200,
             content_type="application/json",
@@ -1009,6 +1027,7 @@ def test_pocket_status_requests_during_a_check_are_coalesced(tmp_path):
         base_url, before_goto=mock_status
     ) as page:
         page.wait_for_function("() => document.getElementById('sw-pocket-refresh').disabled")
+        _wait_until(page, lambda: state["first_route"] is not None)
         page.evaluate("window.__bunriWeb.refresh(); window.__bunriWeb.refresh()")
         assert state["calls"] == 1
 
@@ -1025,6 +1044,7 @@ def test_pocket_status_requests_during_a_check_are_coalesced(tmp_path):
                 }),
             )
 
+        _wait_until(page, lambda: state["second_route"] is not None)
         page.evaluate("window.__bunriWeb.refresh(); window.__bunriWeb.refresh()")
         assert state["calls"] == 2
 
@@ -1078,6 +1098,7 @@ def test_failed_pocket_status_check_still_runs_reserved_refresh(tmp_path):
     ) as page:
         page.wait_for_function("() => document.getElementById('sw-pocket-refresh').disabled")
         page.evaluate("window.__bunriWeb.refresh()")
+        _wait_until(page, lambda: state["first_route"] is not None)
 
         with page.expect_request("**/api/pocket/status"):
             state["first_route"].fulfill(
@@ -1174,6 +1195,7 @@ def test_visibility_refreshes_status_only_when_a_tracked_pocket_job_finishes(
             with page.expect_response("**/api/pocket/job"):
                 page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
 
+        _wait_until(page, lambda: state["held_songs"] is not None)
         summary = page.locator("#sw-pocket-summary")
         if initial_job_status == "running":
             page.wait_for_function(
@@ -1183,9 +1205,6 @@ def test_visibility_refreshes_status_only_when_a_tracked_pocket_job_finishes(
         else:
             # A batch that had already ended when the page opened is not
             # announced, however often the page asks about it.
-            deadline = time.time() + 5
-            while state["held_songs"] is None and time.time() < deadline:
-                page.wait_for_timeout(20)
             assert state["job_calls"] == 2
             assert summary.is_hidden()
             assert summary.text_content() == ""
@@ -1237,24 +1256,25 @@ def test_separation_completion_refreshes_pocket_status_for_new_song(tmp_path):
         base_url, before_goto=serve_pocket_status
     ) as page:
         page.wait_for_function("document.getElementById('sw-pocket-controls').hidden === false")
+        _wait_until(page, lambda: status_state["calls"] >= 1)
         assert status_state["calls"] == 1
 
         _upload_from_page(page, tmp_path / "new-song.mp3")
         page.wait_for_function(
             "window.__bunriWeb.getJobs()[0] && "
             "['queued', 'running'].includes(window.__bunriWeb.getJobs()[0].status)",
-            timeout=5_000,
+            timeout=_WAIT_MS,
         )
         status_state["web_song_id"] = page.evaluate("window.__bunriWeb.getSongs()[0].id")
 
         page.wait_for_function(
             "window.__bunriWeb.getJobs()[0].status === 'done' && "
             "document.querySelector('.sw-pocket-row .sw-badge').textContent === '未同期'",
-            timeout=10_000,
+            timeout=_WAIT_MS,
         )
         assert status_state["calls"] == 2
         assert page.locator(".sw-pocket-row button").is_enabled()
-        page.wait_for_function("window.__bunriWeb.isPolling() === false", timeout=5_000)
+        page.wait_for_function("window.__bunriWeb.isPolling() === false", timeout=_WAIT_MS)
 
 
 @_needs_browser
@@ -1335,7 +1355,7 @@ def test_single_pocket_upload_button_recovers_after_409(tmp_path):
         page.locator("button.sw-job-toggle").click()
         button = page.locator(".sw-pocket-row button")
 
-        with page.expect_request("**/api/pocket/sync/*"):
+        with page.expect_response("**/api/pocket/sync/*"):
             button.click()
         page.wait_for_function(
             "document.querySelector('.sw-pocket-row button') && "
@@ -1343,7 +1363,7 @@ def test_single_pocket_upload_button_recovers_after_409(tmp_path):
         )
         assert request_state["posts"] == 1
 
-        with page.expect_request("**/api/pocket/sync/*"):
+        with page.expect_response("**/api/pocket/sync/*"):
             button.click()
         assert request_state["posts"] == 2
 
@@ -1390,7 +1410,7 @@ def test_pocket_all_completion_is_reported_only_to_the_page_that_watched_it(
         page.wait_for_function(
             "text => document.getElementById('sw-pocket-summary').textContent === text",
             arg=shown,
-            timeout=10_000,
+            timeout=_WAIT_MS,
         )
         # Still there on this page after it has asked about the job again.
         with page.expect_response("**/api/pocket/job"):
@@ -1440,7 +1460,7 @@ def test_pocket_all_result_mentions_an_unsupported_pocket(tmp_path, monkeypatch,
         page.wait_for_function(
             "document.getElementById('sw-pocket-summary').textContent === "
             "'全曲アップロード完了: 1件'",
-            timeout=10_000,
+            timeout=_WAIT_MS,
         )
         notice = page.locator("#sw-pocket-notice")
         if supported:
@@ -1545,7 +1565,7 @@ def test_single_pocket_result_mentions_an_unsupported_pocket(tmp_path):
         page.locator(".sw-pocket-row button").click()
         page.wait_for_function(
             "document.getElementById('sw-pocket-notice').hidden === false",
-            timeout=10_000,
+            timeout=_WAIT_MS,
         )
         assert page.locator("#sw-pocket-notice").text_content() == PAN_SPLIT_UNSUPPORTED_NOTICE
         assert page.locator("#sw-pocket-summary").is_hidden()
@@ -1587,7 +1607,7 @@ def test_pocket_all_failure_summary_renders_without_song_cards(tmp_path, monkeyp
         page.wait_for_function(
             "document.getElementById('sw-pocket-summary').textContent.startsWith("
             "'全曲アップロード失敗:')",
-            timeout=10_000,
+            timeout=_WAIT_MS,
         )
 
         summary = page.locator("#sw-pocket-summary")
@@ -1631,7 +1651,7 @@ def test_reloaded_page_resumes_running_batch_and_renders_its_result(tmp_path, mo
 
     def finish_sync_all(*_args, progress=None, **_kwargs):
         started.set()
-        release.wait(timeout=10)
+        release.wait(timeout=_HOLD_SECONDS)
         batch = BatchResult(
             total=2,
             items=[BatchItem("First Song", "done"), BatchItem("Second Song", "done")],
@@ -1642,22 +1662,22 @@ def test_reloaded_page_resumes_running_batch_and_renders_its_result(tmp_path, mo
 
     monkeypatch.setattr(jobs_module, "sync_all", finish_sync_all)
     app = create_app(out_dir, runner=PageFakeRunner())
-    assert started.wait(timeout=5)
+    assert started.wait(timeout=30)
     try:
         with _running_server(app) as base_url, _open_page(base_url) as page:
             page.reload()
             page.wait_for_function(
                 "window.__bunriWeb && window.__bunriWeb.isPolling() === true",
-                timeout=10_000,
+                timeout=_WAIT_MS,
             )
             release.set()
             page.wait_for_function(
                 "document.getElementById('sw-pocket-summary').textContent === "
                 "'全曲アップロード完了: 2件'",
-                timeout=10_000,
+                timeout=_WAIT_MS,
             )
             assert page.locator("#sw-pocket-summary").is_visible()
-            page.wait_for_function("window.__bunriWeb.isPolling() === false", timeout=10_000)
+            page.wait_for_function("window.__bunriWeb.isPolling() === false", timeout=_WAIT_MS)
     finally:
         release.set()
 
@@ -1696,7 +1716,7 @@ def test_reloaded_page_resumes_polling_before_the_remote_check_answers(tmp_path,
 
     def blocking_sync_all(*_args, progress=None, **_kwargs):
         started.set()
-        release.wait(timeout=30)
+        release.wait(timeout=_HOLD_SECONDS)
         batch = BatchResult(
             total=2,
             items=[BatchItem("First Song", "done"), BatchItem("Second Song", "done")],
@@ -1706,17 +1726,17 @@ def test_reloaded_page_resumes_polling_before_the_remote_check_answers(tmp_path,
         return batch
 
     def unreachable_inspect(*_args, **_kwargs):
-        release.wait(timeout=30)
+        release.wait(timeout=_HOLD_SECONDS)
         return ()
 
     monkeypatch.setattr(jobs_module, "sync_all", blocking_sync_all)
     monkeypatch.setattr(app_module, "inspect_packages", unreachable_inspect)
     app = create_app(out_dir, runner=PageFakeRunner())
-    assert started.wait(timeout=5)
+    assert started.wait(timeout=30)
     try:
         with _running_server(app) as base_url, _open_page(base_url) as page:
             page.wait_for_function(
-                "window.__bunriWeb.isPolling() === true", timeout=5_000
+                "window.__bunriWeb.isPolling() === true", timeout=_WAIT_MS
             )
             assert page.evaluate(
                 "document.getElementById('sw-pocket-count').textContent"
@@ -1756,7 +1776,7 @@ def test_reloaded_preflight_failure_summary_omits_empty_counts(tmp_path):
         page.wait_for_function(
             "document.getElementById('sw-pocket-summary').textContent === "
             "'全曲アップロード失敗: ローカルパッケージを安全に同期できません。'",
-            timeout=10_000,
+            timeout=_WAIT_MS,
         )
         summary = page.locator("#sw-pocket-summary")
         assert summary.is_visible()
@@ -1794,7 +1814,7 @@ def test_upload_via_input_flows_through_to_a_player_link(tmp_path):
         # kicks in while it's queued/running.
         page.wait_for_function("document.getElementById('sw-confirm').hidden === true")
         page.wait_for_function("window.__bunriWeb.getJobs().length === 1")
-        page.wait_for_function("window.__bunriWeb.isPolling() === true", timeout=5_000)
+        page.wait_for_function("window.__bunriWeb.isPolling() === true", timeout=_WAIT_MS)
 
         # Active songs start expanded.
         toggle = page.locator("button.sw-job-toggle")
@@ -1807,7 +1827,7 @@ def test_upload_via_input_flows_through_to_a_player_link(tmp_path):
 
         # Once the fake runner finishes, a "プレイヤーを開く" link appears
         # and polling stops (no more active jobs).
-        page.wait_for_selector("a.sw-open-link", timeout=10_000)
+        page.wait_for_selector("a.sw-open-link", timeout=_WAIT_MS)
         link = page.get_attribute("a.sw-open-link", "href")
         # package_url is percent-encoded (see web/app.py's _serialize_job).
         assert link == (
@@ -1896,7 +1916,7 @@ def test_upload_via_input_flows_through_to_a_player_link(tmp_path):
         assert download_toggle.get_attribute("aria-expanded") == "true"
         assert downloads.is_visible()
 
-        page.wait_for_function("window.__bunriWeb.isPolling() === false", timeout=5_000)
+        page.wait_for_function("window.__bunriWeb.isPolling() === false", timeout=_WAIT_MS)
 
         final_badge = page.locator(".sw-target-row .sw-badge").first
         assert final_badge.text_content() == "完了"
@@ -1929,7 +1949,7 @@ def test_song_toggle_survives_polling_redraw(tmp_path):
         page.wait_for_function("window.__bunriWeb.getJobs().length === 1")
         page.wait_for_function(
             "window.__bunriWeb.getJobs()[0].status === 'running'",
-            timeout=5_000,
+            timeout=_WAIT_MS,
         )
 
         toggle = page.locator("button.sw-job-toggle")
@@ -1946,7 +1966,7 @@ def test_song_toggle_survives_polling_redraw(tmp_path):
         )
         page.wait_for_function(
             "window.__toggleBeforePoll && !window.__toggleBeforePoll.isConnected",
-            timeout=6_000,
+            timeout=_WAIT_MS,
         )
         assert toggle.get_attribute("aria-expanded") == "false"
 
@@ -1974,7 +1994,7 @@ def test_song_toggle_focus_survives_polling_redraw(tmp_path):
         page.wait_for_function("window.__bunriWeb.getJobs().length === 1")
         page.wait_for_function(
             "window.__bunriWeb.getJobs()[0].status === 'running'",
-            timeout=5_000,
+            timeout=_WAIT_MS,
         )
 
         toggle = page.locator("button.sw-job-toggle")
@@ -1989,7 +2009,7 @@ def test_song_toggle_focus_survives_polling_redraw(tmp_path):
         page.wait_for_function(
             "window.__focusedToggleBeforePoll && "
             "!window.__focusedToggleBeforePoll.isConnected",
-            timeout=6_000,
+            timeout=_WAIT_MS,
         )
         assert page.evaluate(
             "songId => {"
@@ -2033,7 +2053,7 @@ def test_download_toggle_focus_survives_partial_completion_polling_redraw(tmp_pa
             "}) && window.__bunriWeb.getJobs().some(function (j) { "
             "  return j.target === 'vocals' && j.status === 'running'; "
             "})",
-            timeout=5_000,
+            timeout=_WAIT_MS,
         )
 
         download_toggle = page.locator(
@@ -2055,7 +2075,7 @@ def test_download_toggle_focus_survives_partial_completion_polling_redraw(tmp_pa
         page.wait_for_function(
             "window.__focusedDownloadToggleBeforePoll && "
             "!window.__focusedDownloadToggleBeforePoll.isConnected",
-            timeout=4_000,
+            timeout=_WAIT_MS,
         )
         assert page.evaluate(
             "jobId => {"
@@ -2070,7 +2090,7 @@ def test_download_toggle_focus_survives_partial_completion_polling_redraw(tmp_pa
 
 def _show_left_right_download_groups(page, tmp_path):
     _upload_from_page(page, tmp_path / "lr-song.mp3")
-    page.wait_for_selector("a.sw-open-link", timeout=10_000)
+    page.wait_for_selector("a.sw-open-link", timeout=_WAIT_MS)
 
     def with_left_right_tracks(route):
         response = route.fetch()
@@ -2098,7 +2118,7 @@ def _show_left_right_download_groups(page, tmp_path):
     page.evaluate("window.__bunriWeb.refresh()")
     page.wait_for_function(
         "document.querySelectorAll('.sw-download-group').length === 4",
-        timeout=5_000,
+        timeout=_WAIT_MS,
     )
     return page.locator(".sw-download-group")
 
@@ -2285,7 +2305,7 @@ def test_failed_job_shows_collapsible_log_tail(tmp_path):
         page.wait_for_selector("#sw-confirm:not([hidden])")
         page.click("#sw-upload-btn")
 
-        page.wait_for_selector(".sw-target-row .sw-badge-error", timeout=10_000)
+        page.wait_for_selector(".sw-target-row .sw-badge-error", timeout=_WAIT_MS)
         assert "失敗" in page.locator(".sw-target-row .sw-badge-error").text_content()
 
         details = page.locator("details.sw-error-details")
@@ -2316,8 +2336,8 @@ def test_target_selection_is_required_and_multiple_targets_render_in_one_song(tm
         page.click("#sw-upload-btn")
 
         page.wait_for_function("window.__bunriWeb.getSongs().length === 1")
-        page.wait_for_selector('.sw-target-row[data-target="vocals"] a.sw-open-link', timeout=10_000)
-        page.wait_for_selector('.sw-target-row[data-target="drums"] a.sw-open-link', timeout=10_000)
+        page.wait_for_selector('.sw-target-row[data-target="vocals"] a.sw-open-link', timeout=_WAIT_MS)
+        page.wait_for_selector('.sw-target-row[data-target="drums"] a.sw-open-link', timeout=_WAIT_MS)
         assert page.locator("li.sw-job").count() == 1
         assert page.locator(".sw-target-row").count() == 2
         assert page.locator('.sw-target-row[data-target="vocals"] .sw-target-label').text_content() == "ボーカル"
@@ -2393,7 +2413,7 @@ def test_polling_recovers_after_a_failed_fetch(tmp_path):
         page.route("**/api/songs", route_handler)
         page.wait_for_function(
             "window.__bunriWeb.getJobs().some(function (j) { return j.status === 'done'; })",
-            timeout=15_000,
+            timeout=_WAIT_MS,
         )
         assert state["failed"], "the test never actually exercised a failed fetch"
 
@@ -2406,7 +2426,7 @@ def test_active_song_delete_button_is_disabled(tmp_path):
         _upload_from_page(page, tmp_path / "active.mp3")
         page.wait_for_function(
             "window.__bunriWeb.getJobs().some(function (j) { return j.status === 'running'; })",
-            timeout=5_000,
+            timeout=_WAIT_MS,
         )
         button = page.locator("button.sw-delete-song-btn")
         assert button.is_visible()
@@ -2421,7 +2441,7 @@ def test_delete_dialog_content_and_cancel_restore_focus_after_redraw(tmp_path):
         page.wait_for_function(
             "window.__bunriWeb.getJobs().length === 2 && "
             "window.__bunriWeb.getJobs().every(function (j) { return j.status === 'done'; })",
-            timeout=10_000,
+            timeout=_WAIT_MS,
         )
         delete_button = page.locator("button.sw-delete-song-btn")
         assert delete_button.evaluate(
@@ -2457,7 +2477,7 @@ def test_delete_dialog_prevents_duplicate_submit_and_recovers_from_api_error(tmp
         _upload_from_page(page, tmp_path / "retry.mp3")
         page.wait_for_function(
             "window.__bunriWeb.getJobs()[0] && window.__bunriWeb.getJobs()[0].status === 'done'",
-            timeout=10_000,
+            timeout=_WAIT_MS,
         )
         page.click("button.sw-delete-song-btn")
         page.evaluate(
@@ -2501,11 +2521,11 @@ def test_successful_delete_closes_dialog_updates_empty_state_and_focus(tmp_path)
         _upload_from_page(page, tmp_path / "gone.mp3")
         page.wait_for_function(
             "window.__bunriWeb.getJobs()[0] && window.__bunriWeb.getJobs()[0].status === 'done'",
-            timeout=10_000,
+            timeout=_WAIT_MS,
         )
         page.click("button.sw-delete-song-btn")
         page.click("#sw-delete-confirm")
-        page.wait_for_function("window.__bunriWeb.getSongs().length === 0", timeout=10_000)
+        page.wait_for_function("window.__bunriWeb.getSongs().length === 0", timeout=_WAIT_MS)
         assert not page.locator("#sw-delete-dialog").evaluate("dialog => dialog.open")
         assert page.locator("li.sw-job").count() == 0
         assert page.locator("#sw-empty").is_visible()
@@ -2567,19 +2587,20 @@ def test_local_only_delete_refreshes_remote_only_tracks(tmp_path):
         base_url, before_goto=serve_pocket_status
     ) as page:
         page.wait_for_function("document.getElementById('sw-pocket-controls').hidden === false")
+        _wait_until(page, lambda: status_state["calls"] >= 1)
         assert status_state["calls"] == 1
 
         _upload_from_page(page, tmp_path / "Shelf Song.mp3")
         page.wait_for_function(
             "window.__bunriWeb.getJobs()[0] && "
             "['queued', 'running'].includes(window.__bunriWeb.getJobs()[0].status)",
-            timeout=5_000,
+            timeout=_WAIT_MS,
         )
         status_state["web_song_id"] = page.evaluate("window.__bunriWeb.getSongs()[0].id")
         page.wait_for_function(
             "window.__bunriWeb.getJobs()[0].status === 'done' && "
             "document.querySelector('.sw-pocket-row .sw-badge').textContent === 'Pocket にある'",
-            timeout=10_000,
+            timeout=_WAIT_MS,
         )
         assert status_state["calls"] == 2
 
@@ -2588,7 +2609,7 @@ def test_local_only_delete_refreshes_remote_only_tracks(tmp_path):
         assert not page.locator("#sw-delete-pocket").is_checked()
         page.click("#sw-delete-confirm")
 
-        page.wait_for_selector("#sw-remote-only:not([hidden])", timeout=10_000)
+        page.wait_for_selector("#sw-remote-only:not([hidden])", timeout=_WAIT_MS)
         assert page.locator(".sw-remote-only-item").count() == 1
         assert page.locator(".sw-remote-only-item span").first.text_content() == "Shelf Song"
         assert page.locator(".sw-remote-only-id").text_content() == pocket_song_id
@@ -2658,13 +2679,13 @@ def test_pocket_delete_uses_connection_fingerprint_captured_by_dialog(tmp_path):
         page.wait_for_function(
             "window.__bunriWeb.getSongs()[0] && "
             "['queued', 'running'].includes(window.__bunriWeb.getJobs()[0].status)",
-            timeout=5_000,
+            timeout=_WAIT_MS,
         )
         status_state["web_song_id"] = page.evaluate("window.__bunriWeb.getSongs()[0].id")
         page.wait_for_function(
             "window.__bunriWeb.getJobs()[0].status === 'done' && "
             "document.querySelector('.sw-pocket-row .sw-badge').textContent === 'Pocket にある'",
-            timeout=10_000,
+            timeout=_WAIT_MS,
         )
 
         page.click("button.sw-delete-song-btn")
@@ -2730,7 +2751,7 @@ def test_local_delete_ignores_older_pocket_status_response(tmp_path, monkeypatch
         status_calls += 1
         if status_calls == 1:
             first_started.set()
-            release_first.wait(timeout=30)
+            release_first.wait(timeout=_HOLD_SECONDS)
             return (PackageStatus(
                 "Shelf Song",
                 "Shelf Song",
@@ -2750,7 +2771,7 @@ def test_local_delete_ignores_older_pocket_status_response(tmp_path, monkeypatch
     app = create_app(out_dir, runner=PageFakeRunner())
     try:
         with _running_server(app) as base_url, _open_page(base_url) as page:
-            assert first_started.wait(timeout=5)
+            assert first_started.wait(timeout=30)
             page.wait_for_selector("#sw-pocket-controls:not([hidden])")
 
             fresh_status_calls = 0
@@ -2778,14 +2799,14 @@ def test_local_delete_ignores_older_pocket_status_response(tmp_path, monkeypatch
             page.click("button.sw-delete-song-btn")
             page.click("#sw-delete-confirm")
 
-            page.wait_for_function("window.__bunriWeb.getSongs().length === 0", timeout=10_000)
+            page.wait_for_function("window.__bunriWeb.getSongs().length === 0", timeout=_WAIT_MS)
             assert fresh_status_calls == 0
 
             with page.expect_response("**/api/pocket/status") as old_response:
                 release_first.set()
             old_response.value.finished()
 
-            page.wait_for_selector("#sw-remote-only:not([hidden])", timeout=10_000)
+            page.wait_for_selector("#sw-remote-only:not([hidden])", timeout=_WAIT_MS)
             assert fresh_status_calls == 1
             assert page.locator("#sw-remote-only").is_visible()
             assert page.locator(".sw-remote-only-item").count() == 1
