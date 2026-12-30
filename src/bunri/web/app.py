@@ -251,11 +251,11 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
     # into sending requests here from a hostile page (CSRF) or via DNS
     # rebinding, where an attacker domain resolves to 127.0.0.1 and becomes
     # same-origin with us. Host-header pinning closes the rebinding read
-    # path. "testserver" is Starlette's TestClient default host; it has no
-    # public DNS resolution, so allowing it costs nothing outside tests.
+    # path, as long as only names every browser resolves to this machine by
+    # itself are listed.
     app.add_middleware(
         TrustedHostMiddleware,
-        allowed_hosts=["127.0.0.1", "localhost", "::1", "testserver"],
+        allowed_hosts=["127.0.0.1", "localhost", "::1"],
     )
 
     # CSRF: this server has no auth/session cookie to steal, but a POST from a

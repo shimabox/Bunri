@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
+from web_client import TestClient
 from rich.console import Console
 from typer.testing import CliRunner
 

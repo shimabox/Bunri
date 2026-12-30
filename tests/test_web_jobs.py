@@ -2527,7 +2527,7 @@ def test_a_relocated_web_directory_gets_nothing_created_inside_it(tmp_path):
     """
     import io
 
-    from fastapi.testclient import TestClient
+    from web_client import TestClient
 
     from bunri.web.app import create_app
 
@@ -2556,7 +2556,7 @@ def test_a_relocated_uploads_directory_refuses_the_upload(tmp_path):
     must not be written at all."""
     import io
 
-    from fastapi.testclient import TestClient
+    from web_client import TestClient
 
     from bunri.web.app import create_app
 

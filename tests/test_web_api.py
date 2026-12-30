@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
+from web_client import TestClient
 
 import bunri.web.app as app_module
 from bunri.web.app import create_app
@@ -2406,7 +2406,7 @@ def _completed_song_id(client) -> str:
     return client.get("/api/songs").json()[0]["id"]
 
 
-@pytest.mark.parametrize("origin", [None, "http://testserver"])
+@pytest.mark.parametrize("origin", [None, "http://127.0.0.1"])
 def test_delete_allows_missing_or_same_origin(client, origin):
     song_id = _completed_song_id(client)
     headers = {"origin": origin} if origin is not None else {}
@@ -2415,7 +2415,7 @@ def test_delete_allows_missing_or_same_origin(client, origin):
 
 @pytest.mark.parametrize(
     "origin",
-    ["http://evil.example.com", "http://testserver:9999", "http://testserver:not-a-port"],
+    ["http://evil.example.com", "http://127.0.0.1:9999", "http://127.0.0.1:not-a-port"],
 )
 def test_delete_rejects_bad_origins_without_side_effects(client, origin):
     song_id = _completed_song_id(client)
@@ -2427,7 +2427,7 @@ def test_delete_rejects_bad_origins_without_side_effects(client, origin):
 
 
 def test_same_origin_post_is_allowed(client):
-    res = _post_job(client, origin="http://testserver")
+    res = _post_job(client, origin="http://127.0.0.1")
     assert res.status_code in (200, 202)
 
 
@@ -2437,7 +2437,7 @@ def test_missing_origin_header_is_allowed(client):
 
 
 def test_cross_port_origin_is_rejected_with_403(client):
-    res = _post_job(client, origin="http://testserver:9999")
+    res = _post_job(client, origin="http://127.0.0.1:9999")
     assert res.status_code == 403
 
 
@@ -2451,7 +2451,7 @@ def test_unparseable_origin_port_is_rejected_with_403_not_500(client):
     we can't even parse is certainly not our origin, so it must take the 403
     branch -- previously the ValueError escaped the middleware and turned a
     malformed header into a server error."""
-    res = _post_job(client, origin="http://testserver:not-a-port")
+    res = _post_job(client, origin="http://127.0.0.1:not-a-port")
     assert res.status_code == 403
 
 
@@ -2483,6 +2483,49 @@ def test_non_local_host_header_is_rejected(client):
     the one thing the browser still reports truthfully, so reject foreign ones."""
     resp = client.get("/api/jobs", headers={"host": "evil.example.com"})
     assert resp.status_code == 400
+
+
+# Starlette's TestClient calls itself this. It is a name like any other: whoever
+# answers for it in the user's name resolution would share this page's origin.
+_TEST_ONLY_HOST = "testserver"
+
+
+@pytest.mark.parametrize("host", [_TEST_ONLY_HOST, f"{_TEST_ONLY_HOST}:8330"])
+def test_a_host_name_only_tests_use_is_rejected(client, host):
+    for path in ("/", "/api/jobs", "/packages/Song/Song.guitar.mp3"):
+        assert client.get(path, headers={"host": host}).status_code == 400
+
+
+def test_a_host_name_only_tests_use_cannot_create_a_job(client):
+    response = client.post(
+        "/api/jobs",
+        files={"file": ("song.mp3", io.BytesIO(b"abc"), "audio/mpeg")},
+        headers={"host": _TEST_ONLY_HOST, "origin": f"http://{_TEST_ONLY_HOST}"},
+    )
+    assert response.status_code == 400
+    assert client.get("/api/jobs").json() == []
+    assert client.fake_runner.calls == []
+
+
+@pytest.mark.parametrize("endpoint", ["connect", "password-reset", "disconnect"])
+def test_a_host_name_only_tests_use_cannot_change_the_pocket_settings(settings, endpoint):
+    fingerprint = _save_shelf(settings.out_dir)
+    before = _config_bytes(settings.out_dir)
+    headers = {
+        "Host": _TEST_ONLY_HOST,
+        "Origin": f"http://{_TEST_ONLY_HOST}",
+        "Content-Type": "application/json",
+    }
+    response = _settings_request(settings, endpoint, headers=headers, fingerprint=fingerprint)
+    assert response.status_code == 400
+    assert _config_bytes(settings.out_dir) == before
+    assert settings.pocket.created == [] and settings.pocket.bodies == []
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "127.0.0.1:8330", "localhost:8330"])
+def test_the_names_of_this_machine_are_accepted_with_or_without_a_port(client, host):
+    assert client.get("/", headers={"host": host}).status_code == 200
+    assert client.get("/api/jobs", headers={"host": host}).status_code == 200
 
 
 def test_aac_upload_is_accepted(client):
@@ -2601,7 +2644,7 @@ def test_lr_split_added_later_shows_up_in_the_song_list(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 # Pocket connection settings: connect, reset the viewing password, disconnect
 # ---------------------------------------------------------------------------
-_SAME_ORIGIN = {"Origin": "http://testserver"}
+_SAME_ORIGIN = {"Origin": "http://127.0.0.1"}
 _JSON = {**_SAME_ORIGIN, "Content-Type": "application/json"}
 _SHELF_URL = "https://settings-pocket.invalid/shelf"
 _OTHER_SHELF_URL = "https://other-pocket.invalid"
@@ -2690,7 +2733,7 @@ _BODY_ENDPOINTS = ["connect", "password-reset"]
 @pytest.mark.parametrize("endpoint", _SETTINGS_ENDPOINTS)
 @pytest.mark.parametrize(
     "origin",
-    [None, "http://evil.example.com", "http://testserver:9999", "http://testserver:not-a-port", "null"],
+    [None, "http://evil.example.com", "http://127.0.0.1:9999", "http://127.0.0.1:not-a-port", "null"],
 )
 def test_pocket_settings_need_this_origin(settings, endpoint, origin):
     fingerprint = _save_shelf(settings.out_dir)
