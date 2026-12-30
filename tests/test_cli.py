@@ -125,6 +125,36 @@ def test_pocket_connect_without_a_terminal_reads_nothing_and_saves_nothing(tmp_p
     assert not (tmp_path / ".pocket").exists()
 
 
+def test_pocket_connect_shows_a_failure_as_plain_text(tmp_path, monkeypatch):
+    """A failure can quote what the other side sent, so nothing in it styles
+    the terminal, moves its cursor or stops the command from reporting it."""
+    import base64
+    import bunri.pocket.cli as pocket_cli
+
+    token = base64.urlsafe_b64encode(b"x" * 32).decode().rstrip("=")
+
+    class Client:
+        def __init__(self, *_args): pass
+        def capabilities(self):
+            raise OSError("[/x] broken [red]styled[/red] \x1b[31m\x07\t\r\x00\x7f end\nsecond line")
+
+    monkeypatch.setattr(pocket_cli, "PocketHTTPClient", Client)
+    monkeypatch.setattr(pocket_cli, "_stdin_is_tty", lambda: True)
+    result = CliRunner().invoke(
+        pocket_cli.app,
+        ["connect", "https://example.invalid", "-o", str(tmp_path)],
+        input=token + "\n",
+        env=_STABLE_TERMINAL,
+    )
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
+    replaced = "\ufffd"
+    shown = f"error: [/x] broken [red]styled[/red] {replaced}[31m{replaced * 5} end\nsecond line\n"
+    assert result.output.endswith(shown)
+    assert re.search(r"[\x00-\x09\x0b-\x1f\x7f]", result.output) is None
+    assert not (tmp_path / ".pocket").exists()
+
+
 def test_pocket_connect_rejects_the_removed_token_stdin_option(tmp_path, monkeypatch):
     import bunri.pocket.cli as pocket_cli
 

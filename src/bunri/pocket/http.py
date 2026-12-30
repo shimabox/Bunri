@@ -33,7 +33,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 class PocketHTTPError(RuntimeError):
     def __init__(self, status: int, code: str | None, url: str, *, retry_after: str | None = None, supported_major: Any = None) -> None:
-        self.status, self.code, self.url = status, code, url
+        self.status, self.url = status, url
+        # The code can come from the response body and is shown in terminals,
+        # so only the shape a Pocket uses for its error codes is kept.
+        self.code = code if isinstance(code, str) and re.fullmatch(r"[A-Z0-9_]{1,64}", code) else None
         self.retry_after = retry_after if isinstance(retry_after, str) and re.fullmatch(r"\d{1,9}", retry_after) else None
         self.supported_major = supported_major
         super().__init__(self.user_message())
