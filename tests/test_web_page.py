@@ -213,7 +213,7 @@ def test_remote_only_tracks_render_as_read_only_text(tmp_path):
             page.wait_for_selector("#sw-remote-only:not([hidden])")
             item = page.locator(".sw-remote-only-item")
             assert item.locator("span").first.text_content() == "<b>Remote</b>"
-            assert item.locator(".sw-badge").text_content() == "ポケットのみ"
+            assert item.locator(".sw-badge").text_content() == "Pocket のみ"
             assert item.locator("button").count() == 0
             assert item.locator("b").count() == 0
 
@@ -2578,7 +2578,7 @@ def test_local_only_delete_refreshes_remote_only_tracks(tmp_path):
         status_state["web_song_id"] = page.evaluate("window.__bunriWeb.getSongs()[0].id")
         page.wait_for_function(
             "window.__bunriWeb.getJobs()[0].status === 'done' && "
-            "document.querySelector('.sw-pocket-row .sw-badge').textContent === 'ポケットにある'",
+            "document.querySelector('.sw-pocket-row .sw-badge').textContent === 'Pocket にある'",
             timeout=10_000,
         )
         assert status_state["calls"] == 2
@@ -2663,7 +2663,7 @@ def test_pocket_delete_uses_connection_fingerprint_captured_by_dialog(tmp_path):
         status_state["web_song_id"] = page.evaluate("window.__bunriWeb.getSongs()[0].id")
         page.wait_for_function(
             "window.__bunriWeb.getJobs()[0].status === 'done' && "
-            "document.querySelector('.sw-pocket-row .sw-badge').textContent === 'ポケットにある'",
+            "document.querySelector('.sw-pocket-row .sw-badge').textContent === 'Pocket にある'",
             timeout=10_000,
         )
 

@@ -95,7 +95,7 @@ bunri-web -o path/to/out    # 出力先ディレクトリ(既定: out。bunri CL
 bunri-web --no-open         # 起動時のブラウザ自動オープンを無効化
 ```
 
-同じ出力先で Bunri Pocket に接続済みの場合、Web UI に「Bunri Pocket 連携中」と表示されます。曲ごとの `ポケットにある` / `未同期` / `差分あり` の確認と個別アップロード、出力先の全パッケージを対象にした全曲アップロードを利用できます。CLI 生成パッケージも Web の曲一覧と同期対象の両方に含まれます。Bunri Pocket にだけ残っている曲は、ローカル曲と分けた読み取り専用の「Bunri Pocket にのみある曲」一覧に表示されます。Bunri Pocket にのみある曲を削除する場合は CLI の `--select` または `--song-id` を使います。接続先 URL や upload token は画面や API には表示されません。
+同じ出力先で Bunri Pocket に接続済みの場合、Web UI に「Bunri Pocket 連携中」と表示されます。曲ごとの `Pocket にある` / `未同期` / `差分あり` の確認と個別アップロード、出力先の全パッケージを対象にした全曲アップロードを利用できます。CLI 生成パッケージも Web の曲一覧と同期対象の両方に含まれます。Bunri Pocket にだけ残っている曲は、ローカル曲と分けた読み取り専用の「Bunri Pocket にのみある曲」一覧に表示されます。Bunri Pocket にのみある曲を削除する場合は CLI の `--select` または `--song-id` を使います。接続先 URL や upload token は画面や API には表示されません。
 
 ### できあがるファイル(ギターの場合)
 

@@ -1023,7 +1023,7 @@
     if (pocketChecking) return { text: "確認中", cls: "sw-badge-queued" };
     if (!status) return { text: "確認できません", cls: "sw-badge-error" };
     switch (status.state) {
-      case "synced": return { text: "ポケットにある", cls: "sw-badge-done" };
+      case "synced": return { text: "Pocket にある", cls: "sw-badge-done" };
       case "not_synced": return { text: "未同期", cls: "sw-badge-queued" };
       case "different": return { text: "差分あり", cls: "sw-badge-running" };
       case "legacy": return { text: "再生成が必要", cls: "sw-badge-error" };
@@ -1745,7 +1745,7 @@
         var pocketState = pocketBadge(pocketStatus, song.pocket_job);
         if (song.pocket_job && song.pocket_job.kind === "pocket_delete"
           && (song.pocket_job.status === "queued" || song.pocket_job.status === "running")) {
-          pocketState = { text: "ポケットから削除中", cls: "sw-badge-running" };
+          pocketState = { text: "Pocket から削除中", cls: "sw-badge-running" };
         }
         var pocketBadgeEl = document.createElement("span");
         pocketBadgeEl.className = "sw-badge " + pocketState.cls;
@@ -2149,7 +2149,7 @@
       id.textContent = track.song_id;
       var badge = document.createElement("span");
       badge.className = "sw-badge sw-badge-queued";
-      badge.textContent = "ポケットのみ";
+      badge.textContent = "Pocket のみ";
       item.appendChild(title);
       item.appendChild(id);
       item.appendChild(badge);
