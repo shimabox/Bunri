@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import http.client
 import json
 import re
 import socket
@@ -111,6 +112,67 @@ def _running_server(app):
     finally:
         server.should_exit = True
         thread.join(timeout=10)
+
+
+def test_no_raw_request_path_reaches_a_private_file(tmp_path):
+    """A browser and most HTTP clients tidy a path up before sending it, so
+    these are written to the connection as they are."""
+    content = b"do not leak"
+    app = create_app(tmp_path, runner=PageFakeRunner())
+    private = [".pocket/config.json", "web/uploads/x.mp3", "web/jobs/j-x.json", "web/logs/j-x.log", ".cache/stem.wav"]
+    for name in private:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    public = tmp_path / "Song"
+    public.mkdir()
+    (public / "Song.guitar.mp3").write_bytes(b"fake-audio")
+    # Each leads back to the output directory, or never leaves it.
+    ways = [
+        "", "/", "./", "%2e/", "%2F", "x/../", "x/%2e%2e/", "Song/../", "Song/%2e%2e/",
+        *(
+            f"{name}{mark}{way}"
+            for name in ("", "x", "Song")
+            for mark in ("%23", "%3F", "%3f", "%23%3F", "%3F%23")
+            for way in ("/../", "/%2e%2e/", "/%2E%2E/", "/.%2e/", "%2F..%2F", "%2f%2e%2e%2f", "/x/../../", "//../", "/./../")
+        ),
+    ]
+    # Spelled out, so that they are sent whatever becomes of the table above.
+    fixed = [
+        "/packages/%3F%2F..%2F.pocket%2Fconfig.json",
+        "/packages/%3F/../.pocket/config.json",
+        "/packages/%23%2F..%2F.pocket%2Fconfig.json",
+        "/packages/%3F%2F..%2Fweb%2Fuploads%2Fx.mp3",
+    ]
+    # The separators inside the file's own name are sent both ways as well.
+    names = [spelling for name in private for spelling in (name, name.replace("/", "%2F"))]
+    paths = list(dict.fromkeys([*fixed, *(f"/packages/{way}{name}" for way in ways for name in names)]))
+    received: list[str] = []
+
+    async def recording_app(scope, receive, send):
+        if scope["type"] == "http":
+            received.append(scope["raw_path"].decode("ascii"))
+        await app(scope, receive, send)
+
+    with _running_server(recording_app) as base_url:
+        # One connection for all of them: there are more than a thousand.
+        connection = http.client.HTTPConnection(base_url.removeprefix("http://"), timeout=30)
+
+        def get(path: str) -> tuple[int, bytes]:
+            connection.request("GET", path)
+            response = connection.getresponse()
+            return response.status, response.read()
+
+        with contextlib.closing(connection):
+            # Package files are served.
+            assert get("/packages/Song/Song.guitar.mp3") == (200, b"fake-audio")
+            received.clear()
+            answers = {path: get(path) for path in paths}
+    # The requests do arrive, as they were written.
+    assert received == paths
+    assert set(fixed) <= set(received)
+    assert [path for path, (_, body) in answers.items() if content in body] == []
+    assert {status for status, _ in answers.values()} == {404}
 
 
 def _chromium_available() -> bool:

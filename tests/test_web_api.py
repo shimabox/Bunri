@@ -2388,6 +2388,71 @@ def test_a_real_package_is_still_served_alongside_the_alias_check(tmp_path):
         assert "player" in res.text
 
 
+_PRIVATE_CONTENT = "do not leak"
+
+
+def _write_private(out_dir: Path, name: str) -> None:
+    path = out_dir / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_PRIVATE_CONTENT, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "private",
+    [".pocket/config.json", "web/uploads/a.mp3", "web/jobs/j-x.json", "web/logs/j-x.log", ".cache/stem.wav"],
+)
+@pytest.mark.parametrize(
+    "spelling",
+    ["%23/%2e%2e/", "%3F/%2e%2e/", "%23%2F..%2F", "%3f%2f%2e%2e%2f", "Song%23/%2e%2e/", "Alias%23/%2e%2e/Alias/"],
+)
+def test_no_spelling_of_a_path_reaches_a_private_file(client, spelling, private):
+    """The check asks about the file that is about to be served, so how the
+    request spells the way there makes no difference. Only spellings the test
+    client sends as they are belong here; see
+    test_web_page.py::test_no_raw_request_path_reaches_a_private_file for the
+    others."""
+    _write_private(client.out_dir, private)
+    (client.out_dir / "Alias").symlink_to(client.out_dir, target_is_directory=True)
+    for method in ("GET", "HEAD"):
+        response = client.request(method, f"/packages/{spelling}{private}")
+        assert response.status_code == 404
+        assert _PRIVATE_CONTENT not in response.text
+
+
+def test_a_package_file_with_a_hash_in_its_name_is_served(client):
+    package = client.out_dir / "Song #1"
+    package.mkdir()
+    (package / "Song #1.guitar.mp3").write_bytes(b"fake-audio")
+    response = client.get("/packages/Song%20%231/Song%20%231.guitar.mp3")
+    assert response.status_code == 200
+    assert response.content == b"fake-audio"
+
+
+def test_dot_segments_are_judged_by_where_they_lead(client):
+    package = client.out_dir / "Song"
+    package.mkdir()
+    (package / "Song.guitar.mp3").write_bytes(b"fake-audio")
+    _write_private(client.out_dir.parent, "outside.txt")
+    response = client.get("/packages/Other/%2e%2e/Song/Song.guitar.mp3")
+    assert response.status_code == 200
+    assert response.content == b"fake-audio"
+    assert client.get("/packages/%2e%2e/outside.txt").status_code == 404
+    assert client.get("/packages/Song/%2e%2e/%2e%2e/outside.txt").status_code == 404
+
+
+def test_a_package_path_that_cannot_be_looked_up_is_not_found(client):
+    (client.out_dir / "Loop").symlink_to(client.out_dir / "Loop")
+    assert client.get("/packages/Loop/Song.mp3").status_code == 404
+    assert client.get("/packages/" + "x" * 5000).status_code == 404
+
+
+def test_a_private_file_cannot_be_written_through_packages(client):
+    _write_private(client.out_dir, "web/uploads/a.mp3")
+    for method in ("POST", "PUT", "DELETE"):
+        assert client.request(method, "/packages/web/uploads/a.mp3").status_code == 405
+    assert (client.out_dir / "web/uploads/a.mp3").read_text(encoding="utf-8") == _PRIVATE_CONTENT
+
+
 # ---------------------------------------------------------------------------
 # CSRF: strict same-origin enforcement on unsafe methods
 # ---------------------------------------------------------------------------

@@ -306,35 +306,38 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
     # /packages must expose only the practice packages. out_dir also holds
     # web/ (original uploads, job records, logs) and .cache/ (intermediate
     # stems) -- serving those would hand the uploaded source audio to anyone
-    # who can make the browser fetch from us. Compare on normalized path
-    # segments, not string prefixes, so "//web/..." can't slip through.
-    # casefold() so a differently-cased alias of a blocked directory (e.g. a
-    # literal "WEB" folder -- distinct from "web" on a case-sensitive Linux
-    # filesystem, even though the two collide on macOS's default
-    # case-insensitive one) is blocked exactly like the real one; the leading
-    # "." check on every segment (not just the top one) blanket-blocks any
-    # dotfile/dotdir anywhere under a package path, ".cache" included,
-    # instead of enumerating every private dotdir by name.
+    # who can make the browser fetch from us.
     #
-    # Segment checks alone are not enough, though, because they describe the
-    # URL rather than the file. A symlink inside out_dir -- `out/Alias ->
-    # web` -- gives a URL with no "web" in it, no dot in it, and a target
-    # inside out_dir, so every one of those rules says yes and
-    # /packages/Alias/uploads/song.mp3 hands over the private original. The
-    # second half of the check therefore resolves the path and asks the same
-    # questions of where it actually lands. A resolve() per request is real
-    # work, and worth it here: this server binds 127.0.0.1 and serves one
-    # person, so the traffic is tiny and the file being exposed is their own
-    # source audio.
+    # The check is made on the file about to be served, in the function that
+    # picks it (_PackageFiles.lookup_path below), and nowhere else. A check
+    # on the request's URL would be about another string than the one the
+    # file is opened from, and every difference between the two is a way past
+    # it.
+    #
+    # Compare on normalized path segments, not string prefixes, so
+    # "//web/..." can't slip through. casefold() so a differently-cased alias
+    # of a blocked directory (e.g. a literal "WEB" folder -- distinct from
+    # "web" on a case-sensitive Linux filesystem, even though the two collide
+    # on macOS's default case-insensitive one) is blocked exactly like the
+    # real one; the leading "." check on every segment (not just the top one)
+    # blanket-blocks any dotfile/dotdir anywhere under a package path,
+    # ".cache" included, instead of enumerating every private dotdir by name.
+    #
+    # The name a file is asked for by is not enough, though. A symlink inside
+    # out_dir -- `out/Alias -> web` -- gives a name with no "web" in it, no
+    # dot in it, and a target inside out_dir, so every one of those rules
+    # says yes and /packages/Alias/uploads/song.mp3 hands over the private
+    # original. The second half of the check therefore asks the same
+    # questions of the resolved path, which is the one that gets opened.
     _BLOCKED_TOPDIRS_CF = {"web", ".cache"}
 
     def _names_something_private(parts: "tuple[str, ...] | list[str]") -> bool:
         """The single rule for which package paths are off limits, stated
-        once and asked twice: of the URL's own segments, and -- after
-        resolving -- of the components the path really has.
+        once and asked twice: of the segments a file is asked for by, and --
+        after resolving -- of the components its path really has.
 
         Sharing it is the whole point. These were two rules before, and they
-        disagreed: the URL half casefolded, while the resolved half compared
+        disagreed: the name half casefolded, while the resolved half compared
         against a literal `out_dir/web`. So on a case-sensitive filesystem
         `/packages/WEB/...` was refused while `out/Alias -> WEB` served the
         very same directory, and one asymmetry in a pair of checks that are
@@ -347,28 +350,33 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
             part.startswith(".") for part in parts
         )
 
-    def _leads_somewhere_private(rest: list[str]) -> bool:
-        real_out = out_dir.resolve()
-        try:
-            real = real_out.joinpath(*rest).resolve()
-        except OSError:
-            return True  # unresolvable is not something we are willing to serve
-        if not real.is_relative_to(real_out):
-            return True
-        return _names_something_private(real.relative_to(real_out).parts)
+    class _PackageFiles(StaticFiles):
+        """Serves out_dir without its private parts.
 
-    @app.middleware("http")
-    async def _block_private_package_paths(request: Request, call_next):
-        segments = [s for s in request.url.path.split("/") if s and s != "."]
-        if len(segments) >= 2 and segments[0] == "packages":
-            rest = segments[1:]
-            if (
-                ".." in rest
-                or _names_something_private(rest)
-                or _leads_somewhere_private(rest)
-            ):
-                return PlainTextResponse("Not Found", status_code=404)
-        return await call_next(request)
+        StaticFiles opens whatever lookup_path() returns and nothing else, so
+        a file refused here is not served, however it was asked for. Refusing
+        means answering like a file that does not exist.
+        """
+
+        def lookup_path(self, path: str) -> tuple[str, Optional[os.stat_result]]:
+            not_found = ("", None)
+            try:
+                full_path, stat_result = super().lookup_path(path)
+            except OSError:
+                return not_found  # what can't be looked up can't be judged
+            if stat_result is None:
+                return full_path, stat_result
+            # `path` is what was joined to out_dir, already normalized; a ".."
+            # still in it starts with a dot like any other private name.
+            if _names_something_private(Path(path).parts):
+                return not_found
+            real_out = out_dir.resolve()
+            real = Path(full_path)
+            if not real.is_relative_to(real_out):
+                return not_found
+            if _names_something_private(real.relative_to(real_out).parts):
+                return not_found
+            return full_path, stat_result
 
     register_pocket_settings_routes(app, out_dir)
 
@@ -816,6 +824,6 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
     # safe-titled subfolder lands, are reachable at /packages/<safe>/<file>.
     # html=False (Starlette default) means no directory-listing / index.html
     # auto-serving -- only exact file paths resolve.
-    app.mount("/packages", StaticFiles(directory=str(out_dir), html=False), name="packages")
+    app.mount("/packages", _PackageFiles(directory=str(out_dir), html=False), name="packages")
 
     return app

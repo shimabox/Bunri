@@ -87,11 +87,10 @@ def _safe_filename(title: str) -> str:
     if not slug:
         return "untitled"
     # "web" is Bunri's own private subdirectory (uploads/job records/logs --
-    # see web/app.py's _block_private_package_paths); a package titled "web"
-    # would otherwise land at out/web and either collide with it or, worse,
-    # get served through the same /packages/web/... path the middleware
-    # blocks, making the song unreachable. Renamed rather than rejected so a
-    # song literally titled "Web" still gets a package.
+    # see web/app.py's _PackageFiles); a package titled "web" would otherwise
+    # land at out/web and either collide with it or, worse, be among the files
+    # /packages refuses to serve, making the song unreachable. Renamed rather
+    # than rejected so a song literally titled "Web" still gets a package.
     if slug.casefold() == "web":
         return "web-package"
     return slug

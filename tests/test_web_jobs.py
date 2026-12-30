@@ -1005,8 +1005,8 @@ def test_safe_filename_strips_only_leading_dots():
 
 
 def test_safe_filename_web_is_renamed_to_web_package():
-    # "web" is the private subdirectory _block_private_package_paths blocks
-    # (see web/app.py); a same-named package folder must not collide with it.
+    # "web" is the private subdirectory /packages refuses to serve from (see
+    # web/app.py); a same-named package folder must not collide with it.
     assert safe_filename("web") == "web-package"
     assert safe_filename("WEB") == "web-package"
     assert safe_filename("WeB") == "web-package"
