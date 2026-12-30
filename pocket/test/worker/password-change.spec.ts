@@ -10,7 +10,7 @@ import { stableJson } from "../../src/protocol/stable-json";
 import { changePassword } from "../../src/routes/password-change";
 import type { ObjectCondition, ObjectMetadata, StoredObject } from "../../src/storage/object-store";
 import { MemoryObjectStore } from "../helpers/memory-object-store";
-import { authObject, derivedKey, fixtureEnv, seedAuth, uploadToken } from "../helpers/worker-fixture";
+import { authObject, derivedKey, fixtureEnv, reauthThrottleKey, seedAuth, uploadToken } from "../helpers/worker-fixture";
 
 const origin = "https://example.test";
 const changeUrl = `${origin}/api/v1/password/change`;
@@ -149,7 +149,7 @@ describe("password change", () => {
     await expectRejectedWithoutChange(cookie, cases);
   });
 
-  it("rejects a wrong current password without changing auth or the session, and shares the login throttle", async () => {
+  it("rejects a wrong current password without changing auth or the session, and leaves the login throttle alone", async () => {
     const before = await authText();
     const wrong = await fetchWorker(changeRequest({ cookie, body: changeBody({ current_derived_key: wrongDerivedKey }) }));
     expect(wrong.status).toBe(401);
@@ -163,9 +163,10 @@ describe("password change", () => {
     expect(retried.status).toBe(429);
     expect(await retried.json()).toMatchObject({ error: { code: "LOGIN_THROTTLED" } });
     expect(retried.headers.get("Retry-After")).toMatch(/^\d+$/);
+    // A long wait keeps the changes throttled for the whole login below.
+    await fixtureEnv.POCKET_BUCKET.put(reauthThrottleKey, stableJson({ failures: 7, not_before: new Date(Date.now() + 60_000).toISOString(), updated_at: new Date().toISOString(), version: 1 }));
     const login = await fetchWorker(loginRequest(derivedKey));
-    expect(login.status).toBe(429);
-    expect(await login.json()).toMatchObject({ error: { code: "LOGIN_THROTTLED" } });
+    expect(login.status).toBe(204);
     expect(await authText()).toBe(before);
   });
 
@@ -178,7 +179,7 @@ describe("password change", () => {
     expect(response.status).toBe(429);
     expect(await response.json()).toMatchObject({ error: { code: "RATE_LIMITED" } });
     expect(response.headers.get("Retry-After")).toBe("10");
-    expect(limited).toEqual(["api-v1-session"]);
+    expect(limited).toEqual(["api-v1-reauth"]);
     expect(await authText()).toBe(before);
     expect(await throttleText()).toBe(throttle);
 
@@ -196,7 +197,7 @@ describe("password change", () => {
   it("answers a waiting throttle without comparing the credentials", async () => {
     const before = await authText();
     const throttle = stableJson({ failures: 3, not_before: new Date(Date.now() + 60_000).toISOString(), updated_at: new Date().toISOString(), version: 1 });
-    await fixtureEnv.POCKET_BUCKET.put(THROTTLE_KEY, throttle);
+    await fixtureEnv.POCKET_BUCKET.put(reauthThrottleKey, throttle);
     for (const key of [derivedKey, wrongDerivedKey]) {
       const response = await fetchWorker(changeRequest({ cookie, body: changeBody({ current_derived_key: key }) }));
       expect(response.status).toBe(429);
@@ -207,7 +208,7 @@ describe("password change", () => {
     expect(await throttleText()).toBe(throttle);
     expect(await authText()).toBe(before);
 
-    await fixtureEnv.POCKET_BUCKET.put(THROTTLE_KEY, "not json");
+    await fixtureEnv.POCKET_BUCKET.put(reauthThrottleKey, "not json");
     const unreadable = await fetchWorker(changeRequest({ cookie }));
     expect(unreadable.status).toBe(503);
     expect(await unreadable.json()).toMatchObject({ error: { code: "STORAGE_UNAVAILABLE" } });
@@ -326,7 +327,7 @@ describe("password change", () => {
     expect(await response.json()).toMatchObject({ error: { code: "INVALID_CREDENTIALS" } });
     expect(response.headers.get("Set-Cookie")).toBeNull();
     expect(store.text(AUTH_KEY)).toBe(stableJson(competing));
-    expect(JSON.parse(store.text(THROTTLE_KEY)!)).toMatchObject({ failures: 0, not_before: null });
+    expect(JSON.parse(store.text(reauthThrottleKey)!)).toMatchObject({ failures: 0, not_before: null });
     expect(throttlePuts(store)).toHaveLength(2);
   });
 
@@ -358,13 +359,13 @@ describe("password change", () => {
     for (const pepper of ["", "too-short", encodeBase64Url(new Uint8Array(31)), `${fixtureEnv.PASSWORD_PEPPER}=`]) {
       const store = await memoryStore();
       const before = store.text(AUTH_KEY);
-      const throttle = store.text(THROTTLE_KEY);
+      const throttle = store.text(reauthThrottleKey);
       const response = await changePassword(changeRequest({ cookie }), { ...allowedEnv, PASSWORD_PEPPER: pepper }, store);
       expect(response.status).toBe(503);
       expect(await response.json()).toMatchObject({ error: { code: "AUTH_UNAVAILABLE" } });
       expect(response.headers.get("Set-Cookie")).toBeNull();
       expect(store.text(AUTH_KEY)).toBe(before);
-      expect(store.text(THROTTLE_KEY)).toBe(throttle);
+      expect(store.text(reauthThrottleKey)).toBe(throttle);
       expect(throttlePuts(store)).toEqual([]);
       expect(authPuts(store)).toEqual([]);
     }
@@ -373,12 +374,12 @@ describe("password change", () => {
   it("treats an undecodable session key as an unauthenticated request", async () => {
     const store = await memoryStore();
     const before = store.text(AUTH_KEY);
-    const throttle = store.text(THROTTLE_KEY);
+    const throttle = store.text(reauthThrottleKey);
     const response = await changePassword(changeRequest({ cookie }), { ...allowedEnv, SESSION_HMAC_KEY: "invalid" }, store);
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({ error: { code: "UNAUTHENTICATED" } });
     expect(store.text(AUTH_KEY)).toBe(before);
-    expect(store.text(THROTTLE_KEY)).toBe(throttle);
+    expect(store.text(reauthThrottleKey)).toBe(throttle);
   });
 
   it("still answers 204 and clears the cookie when the new cookie cannot be issued after the write", async () => {
@@ -423,7 +424,7 @@ describe("password change", () => {
     const puts = store.puts.filter((put) => put.key === AUTH_KEY).slice(1);
     expect(puts).toHaveLength(1);
     expect(puts[0]!.condition).toHaveProperty("etagMatches");
-    expect([...store.entries.keys()].sort()).toEqual([AUTH_KEY, THROTTLE_KEY]);
+    expect([...store.entries.keys()].sort()).toEqual([AUTH_KEY, THROTTLE_KEY, reauthThrottleKey]);
 
     const unwritable = await memoryStore(FailingStore);
     const before = unwritable.text(AUTH_KEY);
@@ -556,7 +557,7 @@ async function authText(): Promise<string | undefined> {
 }
 
 async function throttleText(): Promise<string | undefined> {
-  return (await fixtureEnv.POCKET_BUCKET.get(THROTTLE_KEY))?.text();
+  return (await fixtureEnv.POCKET_BUCKET.get(reauthThrottleKey))?.text();
 }
 
 function byteLength(value: string): number {
@@ -568,7 +569,7 @@ function authPuts(store: MemoryObjectStore): MemoryObjectStore["puts"] {
 }
 
 function throttlePuts(store: MemoryObjectStore): MemoryObjectStore["puts"] {
-  return store.puts.filter((put) => put.key === THROTTLE_KEY && put.condition !== undefined);
+  return store.puts.filter((put) => put.key === reauthThrottleKey && put.condition !== undefined);
 }
 
 async function memoryStore<T extends MemoryObjectStore = MemoryObjectStore>(Store: new () => T = MemoryObjectStore as new () => T): Promise<T> {
@@ -610,7 +611,7 @@ class ThrottleReadBarrierStore extends MemoryObjectStore {
     options: { range?: { offset: number; length: number }; onlyIf?: ObjectCondition } = {},
   ): Promise<StoredObject | null | { preconditionFailed: true }> {
     const result = await super.get(key, options);
-    if (key === THROTTLE_KEY && this.throttleReads < 2) {
+    if (key === reauthThrottleKey && this.throttleReads < 2) {
       this.throttleReads += 1;
       if (this.throttleReads === 2) this.release?.();
       await this.released;

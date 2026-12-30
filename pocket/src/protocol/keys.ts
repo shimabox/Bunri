@@ -27,4 +27,5 @@ export function trackPrefix(songId: string): string | undefined {
 
 export const AUTH_KEY = "_system/auth.json";
 export const THROTTLE_KEY = "_system/login_throttle.json";
+export const REAUTH_THROTTLE_KEY = "_system/reauth_throttle.json";
 export const LIBRARY_KEY = "library.json";

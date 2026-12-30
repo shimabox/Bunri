@@ -16,6 +16,7 @@ export const authObject = {
 
 export const uploadToken = "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8";
 export const derivedKey = "amWJtD1HdCn6v6NI81RE6WC_ysbPDCbdF5mMBCbC-Ts";
+export const reauthThrottleKey = "_system/reauth_throttle.json";
 
 export async function seedAuth(): Promise<void> {
   await fixtureEnv.POCKET_BUCKET.put(AUTH_KEY, stableJson(authObject), { httpMetadata: { contentType: "application/json; charset=utf-8" } });
@@ -24,6 +25,8 @@ export async function seedAuth(): Promise<void> {
     stableJson({ failures: 0, not_before: null, updated_at: new Date().toISOString(), version: 1 }),
     { httpMetadata: { contentType: "application/json; charset=utf-8" } },
   );
+  // Setup never writes this state; it appears with the first token rotation or password change.
+  await fixtureEnv.POCKET_BUCKET.delete(reauthThrottleKey);
 }
 
 export async function loginCookie(fetcher: { fetch(request: Request): Promise<Response> }): Promise<string> {

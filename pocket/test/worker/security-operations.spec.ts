@@ -6,7 +6,7 @@ import { AUTH_KEY, THROTTLE_KEY } from "../../src/protocol/keys";
 import { stableJson } from "../../src/protocol/stable-json";
 import { logoutAllSessions, rotateUploadToken } from "../../src/routes/security";
 import type { ObjectCondition, StoredObject } from "../../src/storage/object-store";
-import { authObject, derivedKey, fixtureEnv, loginCookie, seedAuth, uploadToken } from "../helpers/worker-fixture";
+import { authObject, derivedKey, fixtureEnv, loginCookie, reauthThrottleKey, seedAuth, uploadToken } from "../helpers/worker-fixture";
 import { MemoryObjectStore } from "../helpers/memory-object-store";
 import libraryDocument from "../../fixtures/protocol-v1/valid/library-v1.json";
 
@@ -71,18 +71,25 @@ describe("security operations", () => {
     }
   });
 
-  it("shares the password throttle with login", async () => {
+  it("holds back rotation and password change after a failed rotation, but not login", async () => {
     const cookie = await loginCookie(worker);
-    await rotateRequest(cookie, origin, encodeBase64Url(new Uint8Array(32)));
-    const body = JSON.stringify({ derived_key: derivedKey });
-    const login = await worker.fetch(new Request(`${origin}/api/v1/session`, {
-      method: "POST",
-      headers: { Origin: origin, "Content-Type": "application/json", "Content-Length": String(body.length) },
-      body,
-    }));
-    expect(login.status).toBe(429);
-    expect(await login.json()).toMatchObject({ error: { code: "LOGIN_THROTTLED" } });
-    expect(login.headers.get("Retry-After")).toMatch(/^\d+$/);
+    // Six earlier failures on both sides make the next failure wait for 60 seconds, far longer than this test runs.
+    const sixFailures = stableJson({ failures: 6, not_before: null, updated_at: new Date().toISOString(), version: 1 });
+    for (const key of [THROTTLE_KEY, reauthThrottleKey]) await fixtureEnv.POCKET_BUCKET.put(key, sixFailures);
+    expect((await rotateRequest(cookie, origin, encodeBase64Url(new Uint8Array(32)))).status).toBe(401);
+
+    const login = await jsonRequest("/api/v1/session", { derived_key: derivedKey });
+    expect(login.status).toBe(204);
+    const waiting = await fixtureEnv.POCKET_BUCKET.get(reauthThrottleKey);
+    expect(Date.parse(JSON.parse(await waiting!.text()).not_before)).toBeGreaterThan(Date.now());
+
+    const rotation = await rotateRequest(cookie, origin, derivedKey);
+    const change = await jsonRequest("/api/v1/password/change", { current_derived_key: derivedKey, kdf: authObject.kdf, derived_key: derivedKey }, cookie);
+    for (const response of [rotation, change]) {
+      expect(response.status).toBe(429);
+      expect(await response.json()).toMatchObject({ error: { code: "LOGIN_THROTTLED" } });
+      expect(response.headers.get("Retry-After")).toMatch(/^\d+$/);
+    }
   });
 
   it("rotates the verifier, preserves unrelated fields, and exposes the token only in the success response", async () => {
@@ -216,6 +223,13 @@ async function rotateRequest(cookie: string | undefined, requestOrigin: string |
   return worker.fetch(new Request(`${origin}/api/v1/upload-token/rotate`, { method: "POST", headers, body }));
 }
 
+async function jsonRequest(path: string, value: unknown, cookie?: string): Promise<Response> {
+  const body = JSON.stringify(value);
+  const headers = new Headers({ Origin: origin, "Content-Type": "application/json", "Content-Length": String(body.length) });
+  if (cookie !== undefined) headers.set("Cookie", cookie);
+  return worker.fetch(new Request(`${origin}${path}`, { method: "POST", headers, body }));
+}
+
 function proofRequest(path: string, cookie: string): Request {
   const body = JSON.stringify({ derived_key: derivedKey });
   return new Request(`${origin}${path}`, { method: "POST", headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json", "Content-Length": String(body.length) }, body });
@@ -249,7 +263,9 @@ async function uploadLibrary(token: string): Promise<Response> {
 async function memoryStore<T extends MemoryObjectStore = MemoryObjectStore>(Store: new () => T = MemoryObjectStore as new () => T): Promise<T> {
   const store = new Store();
   await store.put(AUTH_KEY, stableJson(authObject));
-  await store.put(THROTTLE_KEY, stableJson({ failures: 0, not_before: null, updated_at: new Date().toISOString(), version: 1 }));
+  for (const key of [THROTTLE_KEY, reauthThrottleKey]) {
+    await store.put(key, stableJson({ failures: 0, not_before: null, updated_at: new Date().toISOString(), version: 1 }));
+  }
   return store;
 }
 
@@ -263,7 +279,7 @@ class ThrottleReadBarrierStore extends MemoryObjectStore {
     options: { range?: { offset: number; length: number }; onlyIf?: ObjectCondition } = {},
   ): Promise<StoredObject | null | { preconditionFailed: true }> {
     const result = await super.get(key, options);
-    if (key === THROTTLE_KEY && this.throttleReads < 2) {
+    if (key === reauthThrottleKey && this.throttleReads < 2) {
       this.throttleReads += 1;
       if (this.throttleReads === 2) this.release?.();
       await this.released;

@@ -1,29 +1,54 @@
 import type { Env } from "../env";
 import { errorResponse } from "../http/errors";
+import { REAUTH_THROTTLE_KEY, THROTTLE_KEY } from "../protocol/keys";
 import type { ObjectStore } from "../storage/object-store";
 import type { AuthConfig } from "./auth-config";
 import { constantTimeEqual, decodeBase64Url, hmacSha256 } from "./credentials";
 import {
   commitReservedAttempt,
   readThrottle,
+  readThrottleOrInitial,
   reserveAttempt,
   retryAfter,
   ThrottleReservationConflict,
-  type ThrottleState,
+  type ThrottleSnapshot,
 } from "./throttle";
 
 export const PASSWORD_PROOF_BODY_LIMIT = 4096;
 export const PASSWORD_RATE_LIMIT_KEY = "api-v1-session";
 
-export interface PasswordProofPreconditions { throttle: { state: ThrottleState; etag: string } }
+// Attempts are counted per lane, so failures from callers without a session cannot hold back a signed-in owner.
+export interface PasswordProofLane {
+  rateLimitKey: string;
+  throttleKey: string;
+  // Whether the first reservation may create a missing throttle. Without it, a missing throttle fails closed.
+  createsThrottle: boolean;
+}
+
+export const LOGIN_LANE: PasswordProofLane = {
+  rateLimitKey: PASSWORD_RATE_LIMIT_KEY,
+  throttleKey: THROTTLE_KEY,
+  createsThrottle: false,
+};
+
+// Use this lane only after the same-origin check and requireSession have passed: an unauthenticated request
+// must not read, write, or create its throttle, nor spend its rate limit.
+export const REAUTH_LANE: PasswordProofLane = {
+  rateLimitKey: "api-v1-reauth",
+  throttleKey: REAUTH_THROTTLE_KEY,
+  createsThrottle: true,
+};
+
+export interface PasswordProofPreconditions { lane: PasswordProofLane; throttle: ThrottleSnapshot }
 
 export async function verifyPasswordProof(
   request: Request,
   env: Env,
   store: ObjectStore,
   auth: AuthConfig,
+  lane: PasswordProofLane,
 ): Promise<true | Response> {
-  const preconditions = await checkPasswordProofPreconditions(request, env, store);
+  const preconditions = await checkPasswordProofPreconditions(request, env, store, lane);
   if (preconditions instanceof Response) return preconditions;
 
   let derived: Uint8Array;
@@ -37,7 +62,7 @@ export async function verifyPasswordProof(
     return errorResponse("BAD_REQUEST");
   }
 
-  const proof = await concludePasswordProof(env, store, auth, derived, preconditions.throttle);
+  const proof = await concludePasswordProof(env, store, auth, derived, preconditions);
   if (proof instanceof Response) return proof;
   proof.mac.fill(0);
   return true;
@@ -48,9 +73,10 @@ export async function checkPasswordProofPreconditions(
   request: Request,
   env: Env,
   store: ObjectStore,
+  lane: PasswordProofLane,
 ): Promise<PasswordProofPreconditions | Response> {
   try {
-    const result = await env.LOGIN_RATE_LIMITER.limit({ key: PASSWORD_RATE_LIMIT_KEY });
+    const result = await env.LOGIN_RATE_LIMITER.limit({ key: lane.rateLimitKey });
     if (!result.success) return errorResponse("RATE_LIMITED", { headers: { "Retry-After": "10" } });
   } catch (error) {
     console.warn("password 検証の rate limiter を利用できないため、storage throttle で処理を続行します", error instanceof Error ? error.name : "不明");
@@ -61,11 +87,15 @@ export async function checkPasswordProofPreconditions(
   if (!/^\d+$/.test(declared) || Number(declared) <= 0 || !Number.isSafeInteger(Number(declared))) return errorResponse("BAD_REQUEST");
   if (Number(declared) > PASSWORD_PROOF_BODY_LIMIT) return errorResponse("PAYLOAD_TOO_LARGE");
 
-  let throttle;
-  try { throttle = await readThrottle(store); } catch { return errorResponse("STORAGE_UNAVAILABLE"); }
+  let throttle: ThrottleSnapshot;
+  try {
+    throttle = lane.createsThrottle
+      ? await readThrottleOrInitial(store, lane.throttleKey, new Date())
+      : await readThrottle(store, lane.throttleKey);
+  } catch { return errorResponse("STORAGE_UNAVAILABLE"); }
   const wait = retryAfter(throttle.state, Date.now());
   if (wait !== undefined) return errorResponse("LOGIN_THROTTLED", { headers: { "Retry-After": String(wait) } });
-  return { throttle };
+  return { lane, throttle };
 }
 
 // Reserves the attempt, compares the derived key with the stored MAC, and commits the outcome once.
@@ -75,13 +105,13 @@ export async function concludePasswordProof(
   store: ObjectStore,
   auth: AuthConfig,
   derived: Uint8Array,
-  throttle: PasswordProofPreconditions["throttle"],
+  { lane, throttle }: PasswordProofPreconditions,
 ): Promise<{ mac: Uint8Array } | Response> {
   const nowMs = Date.now();
   let reservation;
-  try { reservation = await reserveAttempt(store, throttle, nowMs); }
+  try { reservation = await reserveAttempt(store, throttle, nowMs, lane.throttleKey); }
   catch (error) {
-    if (error instanceof ThrottleReservationConflict) return reservationConflictResponse(store);
+    if (error instanceof ThrottleReservationConflict) return reservationConflictResponse(store, lane);
     return errorResponse("STORAGE_UNAVAILABLE");
   }
 
@@ -103,9 +133,9 @@ export async function concludePasswordProof(
   return errorResponse("INVALID_CREDENTIALS");
 }
 
-async function reservationConflictResponse(store: ObjectStore): Promise<Response> {
+async function reservationConflictResponse(store: ObjectStore, lane: PasswordProofLane): Promise<Response> {
   let wait = 1;
-  try { wait = retryAfter((await readThrottle(store)).state, Date.now()) ?? 1; } catch { /* Reservation conflicts remain throttled. */ }
+  try { wait = retryAfter((await readThrottle(store, lane.throttleKey)).state, Date.now()) ?? 1; } catch { /* Reservation conflicts remain throttled. */ }
   return errorResponse("LOGIN_THROTTLED", { headers: { "Retry-After": String(wait) } });
 }
 

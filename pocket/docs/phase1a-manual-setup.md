@@ -160,17 +160,20 @@ npm run smoke -- --base-url http://127.0.0.1:8787 --upload-token-stdin
 
 正常に完了すると、salt と password MAC は fixture の値へ戻ります。`session_generation` は再設定のたびに1増えるため、seed 直後の値からは2進んだままになり、スモークテストより前に発行した Cookie は使えなくなります。再設定の確認が途中で失敗した場合、ローカルでは `npm run seed:fixture` を再実行すると auth と throttle が fixture の値へ戻ります。破棄可能なリモートデプロイでは、seed が完成済みの auth を上書きしないため、対象バケットの `_system/auth.json` を削除してから seed し直します。
 
-破棄可能なリモートデプロイでは、新しい manifest または library を `If-None-Match: *` 付きで作成したときに一度だけ成功し、同じ条件での再試行が拒否されることを確認してください。自動化された Workers R2 テストでは、この動作をローカルで検証します。実際のリモート R2 API が非存在条件を反映しない場合は、その動作を記録し、新規 manifest/library 作成に限って、文書化された単一 writer のフォールバックを使用してください。無条件 PUT の直前に HEAD で非存在を確認します。このフォールバックには小さな競合期間があります。既存オブジェクトの ETag 更新やログイン throttle の CAS には決して適用しないでください。
+破棄可能なリモートデプロイでは、新しい manifest または library を `If-None-Match: *` 付きで作成したときに一度だけ成功し、同じ条件での再試行が拒否されることを確認してください。自動化された Workers R2 テストでは、この動作をローカルで検証します。実際のリモート R2 API が非存在条件を反映しない場合は、その動作を記録し、新規 manifest/library 作成に限って、文書化された単一 writer のフォールバックを使用してください。無条件 PUT の直前に HEAD で非存在を確認します。このフォールバックには小さな競合期間があります。既存オブジェクトの ETag 更新や、試行制限の状態の作成と CAS には決して適用しないでください。
 
 生成されたキーを確認します。
 
 ```text
 _system/auth.json
 _system/login_throttle.json
+_system/reauth_throttle.json
 library.json
 tracks/<song-id>/manifest.json
 tracks/<song-id>/<asset>.mp3
 ```
+
+`_system/reauth_throttle.json` は、upload token の再発行か閲覧パスワードの変更を1回行った後に有ります。スモークテストはどちらも行わないため、直後に無くても正常です。
 
 メディアの custom metadata に小文字の SHA-256 と10進数のサイズが含まれること、JSON の ETag が置換時に変わること、クライアントの順序がメディア、manifest、library であること、メディアの GET/HEAD Range ヘッダがプロトコルと一致することを確認してください。
 
@@ -232,12 +235,13 @@ upload token、password、derived key、Cookie、Secret の値は検収記録へ
 11. 2台で login した状態で、一方の設定画面から「パスワードを変更」を開く。今の password が空、新しい password が12文字未満、確認の不一致、今と同じ password の各入力で、request を送らずに文言が表示されることを確認する。今の password の誤りから再入力へ戻れること、PBKDF2 中と request 中に cancel と二重送信ができないことを確認する。正しい今の password で変更すると、設定画面に残って完了の文言が表示され、操作した端末は曲一覧を読めること、もう一方の端末の次の API request が401になり、以前の password では login できず新しい password で login できることを確認する。スマートフォン幅で dialog が画面に収まり、入力欄と error の文言が見えることも確認する。
 12. 曲名検索を確認する。第4節の例と同じ複数曲の `library.json` を検収用バケットへ置く（第4節のコマンドの `--local` を `--remote` に、バケット名を `$PREVIEW_BUCKET` に替える）。曲一覧の見出しの下に入力欄と曲数（「5 曲」）が表示されることを確認する。「summer」「ＳＵＭＭＥＲ」「SUMMER」のどれでも「ＳＵＭＭＥＲ ＤＡＹＳ」と「Summer Rain (Live)」だけになり曲数が「5 曲中 2 曲」になること、「かふぇ」「カフェ」「ｶﾌｪ」のどれでも「カフェテラスの午後」が表示されること、決定キーを押さなくても打つたびに絞り込まれることを確認する。「blue moon」「moon blue」と全角の空白で区切った「blue　moon」で「Blue Moon Shuffle」が表示され、「blue sun」では表示されないことを確認する。「zzz」で「「zzz」に合う曲はありません。」と「絞り込みを解く」が表示されて曲数が「5 曲中 0 曲」になり、「絞り込みを解く」と入力欄の × のどちらでも全曲に戻ることを確認する。「test」で絞り込んで「Test Song」を開き、「曲一覧へ戻る」で入力と絞り込みが残ること、絞り込んだまま「再読み込み」を押しても、設定画面へ行って戻っても残ることを確認する。「この端末からログアウト」のあと login し直すと入力が空で全曲が表示されること、ページの読み直しでも入力が消えることを確認する。スマートフォン幅で入力欄、×、曲数が崩れず、入力欄へフォーカスしても画面が拡大されないことも確認する。
 
-検収後は、専用 Worker を削除して preview version と一時 Secrets をまとめて破棄し、検収用バケットとローカルの一時ファイルも削除します。削除対象が上で作成した検収専用名であり、本番名 `bunri-pocket` ではないことを確認してから実行します。
+検収後は、専用 Worker を削除して preview version と一時 Secrets をまとめて破棄し、検収用バケットとローカルの一時ファイルも削除します。削除対象が上で作成した検収専用名であり、本番名 `bunri-pocket` ではないことを確認してから実行します。`_system/reauth_throttle.json` は、upload token の再発行か閲覧パスワードの変更を1回行った後に有ります。
 
 ```sh
 npx wrangler delete "$PREVIEW_WORKER" --force
 npx wrangler r2 object delete "$PREVIEW_BUCKET/_system/auth.json" --remote
 npx wrangler r2 object delete "$PREVIEW_BUCKET/_system/login_throttle.json" --remote
+npx wrangler r2 object delete "$PREVIEW_BUCKET/_system/reauth_throttle.json" --remote
 npx wrangler r2 object delete "$PREVIEW_BUCKET/library.json" --remote
 npx wrangler r2 object delete "$PREVIEW_BUCKET/tracks/0123456789ab/manifest.json" --remote
 npx wrangler r2 object delete "$PREVIEW_BUCKET/tracks/0123456789ab/guitar.mp3" --remote
@@ -262,4 +266,4 @@ unset PREVIEW_WORKER PREVIEW_BUCKET PREVIEW_CONFIG PREVIEW_SECRETS
 
 ## セキュリティに関する注意
 
-PBKDF2 は Worker ではなくセットアップツールとクライアントで実行するため、ログイン時に制約の厳しい Worker の CPU 時間を使ってパスワードを導出することはありません。Worker は導出済みキーだけを受け取り、pepper を適用した MAC と比較します。R2 に保存するグローバル throttle が正式な状態であり、Rate Limiting binding は外側の burst 防御にすぎません。攻撃者は単独の所有者を最大60秒の backoff の間、一時的にロックアウトできますが、これは Phase 1a で許容するトレードオフです。
+PBKDF2 は Worker ではなくセットアップツールとクライアントで実行するため、ログイン時に制約の厳しい Worker の CPU 時間を使ってパスワードを導出することはありません。Worker は導出済みキーだけを受け取り、pepper を適用した MAC と比較します。R2 に保存するグローバル throttle が正式な状態であり、Rate Limiting binding は外側の burst 防御にすぎません。ログインの失敗は全体で数えるため、第三者が失敗を続ける間は、所有者も新しくログインできません。失敗が止まれば、最大60秒で元に戻ります。これは、比較の回数を全体で縛ることを優先したトレードオフです。ログイン済みの端末からの upload token の再発行と閲覧パスワードの変更は、ログインとは別に数えるため、その間も使えます。

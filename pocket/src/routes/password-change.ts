@@ -2,7 +2,7 @@ import type { Env } from "../env";
 import { AuthConfigError, nextSessionGeneration, updateAuthConfig } from "../auth/auth-config";
 import { constantTimeEqual, decodeBase64Url } from "../auth/credentials";
 import { passwordMacDigest } from "../auth/password-mac";
-import { checkPasswordProofPreconditions, concludePasswordProof } from "../auth/password-proof";
+import { checkPasswordProofPreconditions, concludePasswordProof, REAUTH_LANE } from "../auth/password-proof";
 import { parsePasswordReplacement } from "../auth/password-replacement";
 import { clearSessionCookie, createSession, sessionCookie, verifySession } from "../auth/session";
 import { SETUP_KDF } from "../auth/setup";
@@ -18,7 +18,7 @@ export async function changePassword(request: Request, env: Env, store: ObjectSt
   if (!isSameOrigin(request, true)) return errorResponse("ORIGIN_MISMATCH");
   const authenticated = await requireSession(request, env, store);
   if (authenticated instanceof Response) return authenticated;
-  const preconditions = await checkPasswordProofPreconditions(request, env, store);
+  const preconditions = await checkPasswordProofPreconditions(request, env, store, REAUTH_LANE);
   if (preconditions instanceof Response) return preconditions;
   const body = await exactJsonObject(request);
   if (body instanceof Response) return body;
@@ -44,7 +44,7 @@ export async function changePassword(request: Request, env: Env, store: ObjectSt
   }
 
   let proof: { mac: Uint8Array } | Response;
-  try { proof = await concludePasswordProof(env, store, authenticated, currentDerivedKey, preconditions.throttle); }
+  try { proof = await concludePasswordProof(env, store, authenticated, currentDerivedKey, preconditions); }
   finally { currentDerivedKey.fill(0); }
   if (proof instanceof Response) {
     derivedKey.fill(0);

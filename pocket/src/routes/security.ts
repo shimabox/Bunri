@@ -1,7 +1,7 @@
 import type { Env } from "../env";
 import { AuthConfigError, nextSessionGeneration, updateAuthConfig, type AuthConfig } from "../auth/auth-config";
 import { encodeBase64Url, sha256Utf8 } from "../auth/credentials";
-import { verifyPasswordProof } from "../auth/password-proof";
+import { REAUTH_LANE, verifyPasswordProof } from "../auth/password-proof";
 import { clearSessionCookie, verifySession } from "../auth/session";
 import { errorResponse } from "../http/errors";
 import { isSameOrigin } from "../http/origin";
@@ -41,7 +41,7 @@ export async function rotateUploadToken(request: Request, env: Env, store: Objec
   if (!isSameOrigin(request, true)) return errorResponse("ORIGIN_MISMATCH");
   const authenticated = await requireSession(request, env, store);
   if (authenticated instanceof Response) return authenticated;
-  const proof = await verifyPasswordProof(request, env, store, authenticated);
+  const proof = await verifyPasswordProof(request, env, store, authenticated, REAUTH_LANE);
   if (proof instanceof Response) return proof;
 
   const random = crypto.getRandomValues(new Uint8Array(32));

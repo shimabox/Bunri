@@ -2,7 +2,7 @@ import type { Env } from "../env";
 import { AuthConfigError, loadAuthConfig, type AuthConfig } from "../auth/auth-config";
 import { constantTimeEqual, decodeBase64Url, sha256Utf8 } from "../auth/credentials";
 import { clearSessionCookie, createSession, sessionCookie, verifySession } from "../auth/session";
-import { verifyPasswordProof } from "../auth/password-proof";
+import { LOGIN_LANE, verifyPasswordProof } from "../auth/password-proof";
 import { errorResponse } from "../http/errors";
 import { isSameOrigin } from "../http/origin";
 import type { ObjectStore } from "../storage/object-store";
@@ -17,7 +17,7 @@ export async function login(request: Request, env: Env, store: ObjectStore): Pro
   const auth = await authOrResponse(store);
   if (auth instanceof Response) return auth;
   if (!isSameOrigin(request, true)) return errorResponse("ORIGIN_MISMATCH");
-  const proof = await verifyPasswordProof(request, env, store, auth);
+  const proof = await verifyPasswordProof(request, env, store, auth, LOGIN_LANE);
   if (proof instanceof Response) return proof;
   try {
     const cookie = await createSession(auth.session_generation, env.SESSION_HMAC_KEY);
