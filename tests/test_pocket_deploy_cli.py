@@ -408,6 +408,7 @@ def test_update_reports_what_happened(installed):
 
 def test_a_switch_that_is_not_seen_exits_with_1_and_is_checked_again(installed, monkeypatch):
     newer = installed.new_bundle("0.6.0")
+    enough = setup_client.VERSION_LIMIT_SECONDS
     monkeypatch.setattr(setup_client, "VERSION_LIMIT_SECONDS", 0.2)
     real = installed.deployment._answer
 
@@ -419,6 +420,7 @@ def test_a_switch_that_is_not_seen_exits_with_1_and_is_checked_again(installed, 
     result = run(installed, "update", "--yes", bundle=newer)
     assert result.exit_code == 1 and "切り替わりを確かめられませんでした" in result.output
     installed.deployment._answer = real
+    monkeypatch.setattr(setup_client, "VERSION_LIMIT_SECONDS", enough)
     installed.cloud.forget_calls()
     result = run(installed, "update", "--yes", bundle=newer)
     assert result.exit_code == 0 and installed.cloud.commands == []

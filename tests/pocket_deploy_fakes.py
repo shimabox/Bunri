@@ -43,6 +43,10 @@ PROXY_VARIABLES = tuple(
 # Made up, to stand for a proxy setting that holds a credential.
 PARENT_PROXY = "http://proxy-user:proxy-password@proxy.example.invalid:8080"
 
+# How long to wait for something that is bound to happen. Generous, because a
+# busy machine is slow; a wait ends as soon as its condition holds.
+WAIT_SECONDS = 120.0
+
 _STUB_COMMON = r'''
 import contextlib, fcntl, json, os, sys, time
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -158,7 +162,7 @@ def credentials():
 def hold(name):
     """Block until the test creates `release-<name>`."""
     open(os.path.join(HERE, "started-" + name), "w").close()
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 300
     while not os.path.exists(os.path.join(HERE, "release-" + name)) and time.monotonic() < deadline:
         time.sleep(0.01)
 
@@ -393,7 +397,7 @@ class FakeCloudflare:
         return f"{self.bin}{os.pathsep}{os.environ.get('PATH', os.defpath)}"
 
 
-def wait_until(condition: Callable[[], Any], what: str, timeout: float = 30.0) -> None:
+def wait_until(condition: Callable[[], Any], what: str, timeout: float = WAIT_SECONDS) -> None:
     deadline = time.monotonic() + timeout
     while not condition():
         assert time.monotonic() < deadline, f"timed out waiting for {what}"
@@ -841,7 +845,7 @@ class Terminal:
                 return
             self.output += decoder.decode(data)
 
-    def expect(self, text: str, timeout: float = 20.0) -> None:
+    def expect(self, text: str, timeout: float = WAIT_SECONDS) -> None:
         deadline = time.monotonic() + timeout
         while text not in self.output[self._seen :]:
             if not self._reader.is_alive() and text not in self.output[self._seen :]:
@@ -875,7 +879,7 @@ class Terminal:
     def signal(self, signum: int) -> None:
         os.kill(self.process.pid, signum)
 
-    def wait(self, timeout: float = 20.0) -> int:
+    def wait(self, timeout: float = WAIT_SECONDS) -> int:
         try:
             self.process.wait(timeout)
         except subprocess.TimeoutExpired:
@@ -908,7 +912,9 @@ def running_world(root: Path, monkeypatch: Any) -> Iterator[World]:
             yield world
         finally:
             # Lets any stand-in that is still being held end by itself.
-            for command in ("login", "login-approval", "deploy", "secret-bulk", "r2-bucket-create", "logout"):
+            for command in (
+                "whoami", "login", "login-approval", "r2-bucket-info", "r2-bucket-create", "deploy", "secret-bulk", "logout",
+            ):
                 (world.cloud.bin / f"release-{command}").touch()
 
 
