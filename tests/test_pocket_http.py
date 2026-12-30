@@ -226,6 +226,40 @@ def test_unsupported_schema_error_keeps_supported_major(server, monkeypatch):
     assert "secret" not in str(exc.value)
 
 
+def _answer_with_error_code(monkeypatch, code):
+    def refused(self):
+        self._record()
+        body = json.dumps({"error": {"code": code}}).encode()
+        self.send_response(500); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    monkeypatch.setattr(Handler, "do_GET", refused)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "BAD\nCODE", "CODE\n", "BAD\x1b[31mCODE", "BAD\x07", "BAD\x7f", "[red]BAD[/red]", "[/BAD]", "bad_code",
+        "BAD CODE", "BAD-CODE", "ＢＡＤ", "A" * 65, "", 500, True, ["BAD"], {"BAD": "CODE"}, None,
+    ],
+)
+def test_an_error_code_of_another_shape_is_unknown(server, monkeypatch, code):
+    """The code is the other side's text, and it ends up in a terminal."""
+    _answer_with_error_code(monkeypatch, code)
+    with pytest.raises(PocketHTTPError) as caught:
+        PocketHTTPClient(server, "secret").capabilities()
+    assert caught.value.status == 500
+    assert caught.value.code is None
+    assert str(caught.value) == "Pocket HTTP error: status=500 code=unknown"
+
+
+@pytest.mark.parametrize("code", ["INTERNAL", "STORAGE_UNAVAILABLE", "E_2", "A" * 64])
+def test_an_error_code_of_the_usual_shape_is_kept(server, monkeypatch, code):
+    _answer_with_error_code(monkeypatch, code)
+    with pytest.raises(PocketHTTPError) as caught:
+        PocketHTTPClient(server, "secret").capabilities()
+    assert caught.value.code == code
+    assert str(caught.value) == f"Pocket HTTP error: status=500 code={code}"
+
+
 def test_delete_track_uses_api_route_bearer_user_agent_no_body_and_30_second_timeout(server):
     class RecordingOpener:
         def __init__(self):

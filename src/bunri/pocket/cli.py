@@ -11,6 +11,7 @@ from typing import Iterable, Iterator, Literal, Optional
 
 import typer
 from rich.console import Console
+from rich.text import Text
 
 from bunri.pocket.config import PocketConfig, connection_fingerprint, read_config, save_config, validate_base_url, validate_capabilities, validate_token
 from bunri.pocket.deploy import flow, messages
@@ -57,7 +58,10 @@ def _safe_display(value: str) -> str:
 
 
 def _fail(message: str) -> None:
-    console.print(f"[red]error:[/red] {message}")
+    # The message can quote text from the other side: it is neither read as
+    # markup nor allowed to control the terminal. Its own line breaks stay.
+    shown = re.sub(r"[\x00-\x09\x0b-\x1f\x7f]", "\ufffd", message)
+    console.print(Text.assemble(("error:", "red"), f" {shown}"), markup=False, highlight=False, soft_wrap=True)
     raise typer.Exit(1)
 
 

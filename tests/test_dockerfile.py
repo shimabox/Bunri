@@ -121,10 +121,10 @@ def _repository_paths(source: str) -> set[str]:
     return found - {""}
 
 
-# The test modules of these two skip themselves in the image
-# (skip_module_without): .dockerignore leaves the Dockerfile out, and setup.sh
-# sets up a host.
-_NOT_IN_THE_DEV_IMAGE = {"Dockerfile", "setup.sh"}
+# The test modules of these three skip themselves in the image
+# (skip_module_without): .dockerignore leaves the Dockerfile out, setup.sh
+# sets up a host, and the Makefile holds shortcuts for a checkout.
+_NOT_IN_THE_DEV_IMAGE = {"Dockerfile", "Makefile", "setup.sh"}
 
 
 def test_repository_paths_are_found_however_the_root_is_written():

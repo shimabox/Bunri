@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
+from web_client import TestClient
 
 import bunri.web.app as app_module
 from bunri.web.app import create_app
@@ -2388,6 +2388,103 @@ def test_a_real_package_is_still_served_alongside_the_alias_check(tmp_path):
         assert "player" in res.text
 
 
+_PRIVATE_CONTENT = "do not leak"
+
+
+def _write_private(out_dir: Path, name: str) -> None:
+    path = out_dir / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_PRIVATE_CONTENT, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "private",
+    [".pocket/config.json", "web/uploads/a.mp3", "web/jobs/j-x.json", "web/logs/j-x.log", ".cache/stem.wav"],
+)
+@pytest.mark.parametrize(
+    "spelling",
+    ["%23/%2e%2e/", "%3F/%2e%2e/", "%23%2F..%2F", "%3f%2f%2e%2e%2f", "Song%23/%2e%2e/", "Alias%23/%2e%2e/Alias/"],
+)
+def test_no_spelling_of_a_path_reaches_a_private_file(client, spelling, private):
+    """The check asks about the file that is about to be served, so how the
+    request spells the way there makes no difference. Only spellings the test
+    client sends as they are belong here; see
+    test_web_page.py::test_no_raw_request_path_reaches_a_private_file for the
+    others."""
+    _write_private(client.out_dir, private)
+    (client.out_dir / "Alias").symlink_to(client.out_dir, target_is_directory=True)
+    for method in ("GET", "HEAD"):
+        response = client.request(method, f"/packages/{spelling}{private}")
+        assert response.status_code == 404
+        assert _PRIVATE_CONTENT not in response.text
+
+
+def test_a_package_file_with_a_hash_in_its_name_is_served(client):
+    package = client.out_dir / "Song #1"
+    package.mkdir()
+    (package / "Song #1.guitar.mp3").write_bytes(b"fake-audio")
+    response = client.get("/packages/Song%20%231/Song%20%231.guitar.mp3")
+    assert response.status_code == 200
+    assert response.content == b"fake-audio"
+
+
+def test_dot_segments_are_judged_by_where_they_lead(client):
+    package = client.out_dir / "Song"
+    package.mkdir()
+    (package / "Song.guitar.mp3").write_bytes(b"fake-audio")
+    _write_private(client.out_dir.parent, "outside.txt")
+    response = client.get("/packages/Other/%2e%2e/Song/Song.guitar.mp3")
+    assert response.status_code == 200
+    assert response.content == b"fake-audio"
+    assert client.get("/packages/%2e%2e/outside.txt").status_code == 404
+    assert client.get("/packages/Song/%2e%2e/%2e%2e/outside.txt").status_code == 404
+
+
+def test_a_package_path_that_cannot_be_looked_up_is_not_found(client):
+    (client.out_dir / "Loop").symlink_to(client.out_dir / "Loop")
+    assert client.get("/packages/Loop/Song.mp3").status_code == 404
+    assert client.get("/packages/" + "x" * 5000).status_code == 404
+
+
+def test_a_private_file_cannot_be_written_through_packages(client):
+    _write_private(client.out_dir, "web/uploads/a.mp3")
+    for method in ("POST", "PUT", "DELETE"):
+        assert client.request(method, "/packages/web/uploads/a.mp3").status_code == 405
+    assert (client.out_dir / "web/uploads/a.mp3").read_text(encoding="utf-8") == _PRIVATE_CONTENT
+
+
+# ---------------------------------------------------------------------------
+# No answer can be shown inside another site's frame
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("method", "path", "headers", "status"),
+    [
+        ("GET", "/", {}, 200),
+        ("GET", "/api/songs", {}, 200),
+        ("GET", "/packages/Song/Song.guitar.player.html", {}, 200),
+        ("GET", "/packages/Song/Song.guitar.mp3", {}, 200),
+        ("GET", "/packages/Song/Song.guitar.mp3", {"Range": "bytes=0-3"}, 206),
+        ("GET", "/packages/Song/missing.mp3", {}, 404),
+        ("GET", "/packages/web/uploads/a.mp3", {}, 404),
+        ("GET", "/nowhere", {}, 404),
+        ("POST", "/api/pocket/sync", {"Origin": "http://evil.example.com"}, 403),
+        ("GET", "/api/songs", {"Host": "evil.example.com"}, 400),
+        ("POST", "/", {}, 405),
+    ],
+)
+def test_every_answer_refuses_to_be_framed(client, method, path, headers, status):
+    package = client.out_dir / "Song"
+    package.mkdir()
+    (package / "Song.guitar.player.html").write_text("<html>player</html>", encoding="utf-8")
+    (package / "Song.guitar.mp3").write_bytes(b"fake-audio")
+    response = client.request(method, path, headers=headers)
+    assert response.status_code == status
+    # Nothing but framing is restricted: the page and the player keep loading
+    # their own scripts, styles and audio.
+    assert response.headers.get_list("content-security-policy") == ["frame-ancestors 'none'"]
+    assert response.headers.get_list("x-frame-options") == ["DENY"]
+
+
 # ---------------------------------------------------------------------------
 # CSRF: strict same-origin enforcement on unsafe methods
 # ---------------------------------------------------------------------------
@@ -2406,7 +2503,7 @@ def _completed_song_id(client) -> str:
     return client.get("/api/songs").json()[0]["id"]
 
 
-@pytest.mark.parametrize("origin", [None, "http://testserver"])
+@pytest.mark.parametrize("origin", [None, "http://127.0.0.1"])
 def test_delete_allows_missing_or_same_origin(client, origin):
     song_id = _completed_song_id(client)
     headers = {"origin": origin} if origin is not None else {}
@@ -2415,7 +2512,7 @@ def test_delete_allows_missing_or_same_origin(client, origin):
 
 @pytest.mark.parametrize(
     "origin",
-    ["http://evil.example.com", "http://testserver:9999", "http://testserver:not-a-port"],
+    ["http://evil.example.com", "http://127.0.0.1:9999", "http://127.0.0.1:not-a-port"],
 )
 def test_delete_rejects_bad_origins_without_side_effects(client, origin):
     song_id = _completed_song_id(client)
@@ -2427,7 +2524,7 @@ def test_delete_rejects_bad_origins_without_side_effects(client, origin):
 
 
 def test_same_origin_post_is_allowed(client):
-    res = _post_job(client, origin="http://testserver")
+    res = _post_job(client, origin="http://127.0.0.1")
     assert res.status_code in (200, 202)
 
 
@@ -2437,7 +2534,7 @@ def test_missing_origin_header_is_allowed(client):
 
 
 def test_cross_port_origin_is_rejected_with_403(client):
-    res = _post_job(client, origin="http://testserver:9999")
+    res = _post_job(client, origin="http://127.0.0.1:9999")
     assert res.status_code == 403
 
 
@@ -2451,8 +2548,70 @@ def test_unparseable_origin_port_is_rejected_with_403_not_500(client):
     we can't even parse is certainly not our origin, so it must take the 403
     branch -- previously the ValueError escaped the middleware and turned a
     malformed header into a server error."""
-    res = _post_job(client, origin="http://testserver:not-a-port")
+    res = _post_job(client, origin="http://127.0.0.1:not-a-port")
     assert res.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Another site's page cannot start any part of the API, reads included
+# ---------------------------------------------------------------------------
+@pytest.fixture()
+def counted_status(client, monkeypatch):
+    """A connected output directory; `calls` counts the package inspections."""
+    from bunri.pocket.config import PocketConfig, save_config
+
+    save_config(client.out_dir, PocketConfig("https://example.invalid", POCKET_TOKEN))
+    client.calls = []  # type: ignore[attr-defined]
+    monkeypatch.setattr(app_module, "inspect_packages", lambda *args: client.calls.append(args) or ())
+    monkeypatch.setattr(app_module, "list_library_tracks", lambda *_args, **_kwargs: ())
+    return client
+
+
+@pytest.mark.parametrize("path", ["/api/pocket/status", "/api/pocket/local"])
+@pytest.mark.parametrize("site", ["cross-site", "same-site", "something-new", ""])
+def test_api_reads_from_another_site_are_refused_before_any_work(counted_status, path, site):
+    response = counted_status.get(path, headers={"Sec-Fetch-Site": site})
+    assert response.status_code == 403
+    assert response.text == "Forbidden"
+    assert counted_status.calls == []
+
+
+def test_the_whole_api_is_closed_to_another_site(client):
+    headers = {"Sec-Fetch-Site": "cross-site"}
+    for method, path in (
+        ("GET", "/api/songs"),
+        ("GET", "/api/jobs"),
+        ("GET", "/api/nowhere"),
+        ("HEAD", "/api/songs"),
+        ("OPTIONS", "/api/songs"),
+        ("POST", "/api/jobs"),
+        ("DELETE", "/api/songs/s-1"),
+    ):
+        assert client.request(method, path, headers=headers).status_code == 403, (method, path)
+
+
+@pytest.mark.parametrize("path", ["/api/pocket/status", "/api/pocket/local"])
+@pytest.mark.parametrize("headers", [{}, {"Sec-Fetch-Site": "same-origin"}, {"Sec-Fetch-Site": "none"}])
+def test_api_reads_from_this_page_the_address_bar_or_a_script_are_answered(counted_status, path, headers):
+    response = counted_status.get(path, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["connected"] is True
+    assert len(counted_status.calls) == 1
+
+
+def test_a_same_origin_fetch_does_not_excuse_a_foreign_origin(client):
+    response = client.post(
+        "/api/pocket/sync", headers={"Sec-Fetch-Site": "same-origin", "Origin": "http://evil.example.com"}
+    )
+    assert response.status_code == 403
+
+
+def test_the_page_and_a_player_can_be_opened_from_another_site(client):
+    package = client.out_dir / "Song"
+    package.mkdir()
+    (package / "Song.guitar.player.html").write_text("<html>player</html>", encoding="utf-8")
+    for path in ("/", "/packages/Song/Song.guitar.player.html"):
+        assert client.get(path, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
 
 
 def test_timezone_naive_job_file_does_not_break_the_job_list(tmp_path):
@@ -2483,6 +2642,49 @@ def test_non_local_host_header_is_rejected(client):
     the one thing the browser still reports truthfully, so reject foreign ones."""
     resp = client.get("/api/jobs", headers={"host": "evil.example.com"})
     assert resp.status_code == 400
+
+
+# Starlette's TestClient calls itself this. It is a name like any other: whoever
+# answers for it in the user's name resolution would share this page's origin.
+_TEST_ONLY_HOST = "testserver"
+
+
+@pytest.mark.parametrize("host", [_TEST_ONLY_HOST, f"{_TEST_ONLY_HOST}:8330"])
+def test_a_host_name_only_tests_use_is_rejected(client, host):
+    for path in ("/", "/api/jobs", "/packages/Song/Song.guitar.mp3"):
+        assert client.get(path, headers={"host": host}).status_code == 400
+
+
+def test_a_host_name_only_tests_use_cannot_create_a_job(client):
+    response = client.post(
+        "/api/jobs",
+        files={"file": ("song.mp3", io.BytesIO(b"abc"), "audio/mpeg")},
+        headers={"host": _TEST_ONLY_HOST, "origin": f"http://{_TEST_ONLY_HOST}"},
+    )
+    assert response.status_code == 400
+    assert client.get("/api/jobs").json() == []
+    assert client.fake_runner.calls == []
+
+
+@pytest.mark.parametrize("endpoint", ["connect", "password-reset", "disconnect"])
+def test_a_host_name_only_tests_use_cannot_change_the_pocket_settings(settings, endpoint):
+    fingerprint = _save_shelf(settings.out_dir)
+    before = _config_bytes(settings.out_dir)
+    headers = {
+        "Host": _TEST_ONLY_HOST,
+        "Origin": f"http://{_TEST_ONLY_HOST}",
+        "Content-Type": "application/json",
+    }
+    response = _settings_request(settings, endpoint, headers=headers, fingerprint=fingerprint)
+    assert response.status_code == 400
+    assert _config_bytes(settings.out_dir) == before
+    assert settings.pocket.created == [] and settings.pocket.bodies == []
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "127.0.0.1:8330", "localhost:8330"])
+def test_the_names_of_this_machine_are_accepted_with_or_without_a_port(client, host):
+    assert client.get("/", headers={"host": host}).status_code == 200
+    assert client.get("/api/jobs", headers={"host": host}).status_code == 200
 
 
 def test_aac_upload_is_accepted(client):
@@ -2601,7 +2803,7 @@ def test_lr_split_added_later_shows_up_in_the_song_list(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 # Pocket connection settings: connect, reset the viewing password, disconnect
 # ---------------------------------------------------------------------------
-_SAME_ORIGIN = {"Origin": "http://testserver"}
+_SAME_ORIGIN = {"Origin": "http://127.0.0.1"}
 _JSON = {**_SAME_ORIGIN, "Content-Type": "application/json"}
 _SHELF_URL = "https://settings-pocket.invalid/shelf"
 _OTHER_SHELF_URL = "https://other-pocket.invalid"
@@ -2690,7 +2892,7 @@ _BODY_ENDPOINTS = ["connect", "password-reset"]
 @pytest.mark.parametrize("endpoint", _SETTINGS_ENDPOINTS)
 @pytest.mark.parametrize(
     "origin",
-    [None, "http://evil.example.com", "http://testserver:9999", "http://testserver:not-a-port", "null"],
+    [None, "http://evil.example.com", "http://127.0.0.1:9999", "http://127.0.0.1:not-a-port", "null"],
 )
 def test_pocket_settings_need_this_origin(settings, endpoint, origin):
     fingerprint = _save_shelf(settings.out_dir)

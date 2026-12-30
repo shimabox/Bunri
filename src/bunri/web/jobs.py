@@ -892,9 +892,9 @@ def _safe_package_segment(segment: str) -> Optional[str]:
     if segment in (".", ".."):
         return f"its directory name is {segment!r}"
     if segment.startswith("."):
-        # Same rule the static-file middleware enforces, kept here so a
-        # record can't describe a package the server would then refuse to
-        # serve (or, worse, one that names a private dotdir).
+        # Same rule /packages applies to the file it is about to serve, kept
+        # here so a record can't describe a package the server would then
+        # refuse to serve (or, worse, one that names a private dotdir).
         return f"its directory name starts with a dot: {segment!r}"
     if segment.casefold() == "web":
         return "its directory name is the server's own 'web' directory"
@@ -912,8 +912,8 @@ def _package_problem(value: str, target: str) -> Optional[str]:
     string in both halves -- so a record cannot point the player URL at some
     unrelated file, while an older record whose `<dir>` was slugged by an
     earlier sanitizer still loads. Containment against out_dir is not decided
-    here: it is a *serving* question, settled after resolve() by the static
-    layer and its middleware.
+    here: it is a *serving* question, settled on the resolved path by the
+    static layer (web/app.py's _PackageFiles).
     """
     head, sep, tail = value.partition("/")
     if not sep:
