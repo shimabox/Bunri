@@ -61,6 +61,14 @@ describe("PWA security operations", () => {
     ]);
   });
 
+  it("describes the single-device logout as removing the cookie, not as ending the session", async () => {
+    const html = await readFile(new URL("../../public/index.html", import.meta.url), "utf8");
+    const description = "この端末から Cookie を消すだけです。共用の端末では、下の「全端末からログアウト」で Cookie を無効にしてください。";
+    expect(html).toMatch(new RegExp(`<h3>この端末からログアウト</h3>\\s*<p>${description}</p>\\s*<button id="logout-button"`));
+    expect(html.split(description)).toHaveLength(2);
+    expect(html).not.toContain("この端末のセッションだけを終了します。");
+  });
+
   it("defines settings navigation, native dialogs, and recoverable operation controls", async () => {
     const html = await readFile(new URL("../../public/index.html", import.meta.url), "utf8");
     const app = await readFile(new URL("../../public/app.js", import.meta.url), "utf8");

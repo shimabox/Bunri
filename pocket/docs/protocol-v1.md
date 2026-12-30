@@ -364,6 +364,8 @@ login と upload token 再発行の JSON には `Content-Type: application/json`
 
 閲覧パスワードの変更の JSON は同じ header の契約に従いますが、`current_derived_key`、`kdf`、`derived_key` の3キーを含み、再設定と同じく実際の body の長さが宣言した length と一致することまで検査します。
 
+`DELETE /api/v1/session` は、要求元の `bp_session` を消去する `Set-Cookie` を返すだけで、R2 は書き換えません。同じ値の Cookie は、期限が切れるか `session_generation` が更新されるまで有効です。
+
 `DELETE /api/v1/sessions` は有効な Cookie と same-origin の `Origin` を要求し、password 再入力は要求しません。成功時は `_system/auth.json` の `session_generation` を1増やし、空 body の204と要求元の `bp_session` を消去する `Set-Cookie` を返します。更新は取得時の raw ETag を用いた conditional put とし、未知 field と upload token verifier を保持します。競合時は最新設定を読み直して最大8回再評価します。別の全端末 logout が先行して要求元 Cookie がすでに無効なら、目的達成済みとして generation を二重加算せず204を返します。応答が失われても、次の認証 API が401なら操作は完了済みとして扱えます。generation 上限、storage 障害、retry 上限は既存の503 error envelope で fail closed にします。
 
 `POST /api/v1/upload-token/rotate` は有効な Cookie、same-origin の `Origin`、正しい password 証明をすべて要求します。成功時は `{"schema_version":1,"upload_token":"<unpadded-base64url>"}` を返します。token は `crypto.getRandomValues()` の32 byteから生成し、UTF-8 token string の SHA-256だけを `upload_token_hash` に保存します。書き込みは取得時の raw ETag を条件とする conditional put だけで行い、競合時は最新の auth を読み直して最大8回再評価します。再評価のたびに、要求の cookie がその auth の `session_generation` で有効であることと、証明済みの password の MAC がその auth の `password_mac.digest` と一致することを確かめ直します。cookie が無効なら 401 `UNAUTHENTICATED` と cookie の消去を、MAC が一致しなければ cookie を消さずに 401 `INVALID_CREDENTIALS` を返し、どちらも auth を変えません。この確かめ直しは新しい推測ではないため、throttle には書き込みません。通れば `upload_token_hash` だけを置き換え、generation と未知 field を保持します。生 token は CAS 成功応答に一度だけ現れ、保存しません。書き込めなかった要求の token は捨てます。成功後は旧 token による新規 upload を拒否し、新 token だけを受け入れます。応答喪失時は再度 rotate します。
