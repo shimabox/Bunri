@@ -36,8 +36,8 @@ UNCHANGED = "閲覧パスワードは変わっていません。"
 _ERROR_MESSAGES = {
     "too_short": "閲覧パスワードは 12 文字(Unicode コードポイント)以上にしてください。",
     "not_utf8": "パスワードに UTF-8 にできない文字が含まれています。",
-    "unsupported": "この音源ポケットは閲覧パスワードの再設定に未対応です。音源ポケットを 0.4.0 以降へ更新してください。",
-    "undetermined": "音源ポケットの対応状況を確認できませんでした。",
+    "unsupported": "この Bunri Pocket は閲覧パスワードの再設定に未対応です。Bunri Pocket を 0.4.0 以降へ更新してください。",
+    "undetermined": "Bunri Pocket の対応状況を確認できませんでした。",
     "invalid_request": "要求の形式が不正です。",
 }
 # Codes assigned here after a response arrived; a Pocket never returns them,
@@ -45,7 +45,7 @@ _ERROR_MESSAGES = {
 _LOST_RESPONSE_CODES = ("UNEXPECTED_RESPONSE", "RESPONSE_TOO_LARGE")
 _FORMAT_REJECTION_STATUSES = (400, 405, 411, 413, 415, 422)
 _AFTER_COMPLETION = [
-    "音源ポケットにログインしていたすべての端末はログアウトされました。新しいパスワードで入り直してください。",
+    "Bunri Pocket にログインしていたすべての端末はログアウトされました。新しいパスワードで入り直してください。",
     "直前にログインに失敗していた場合は、待ち時間(最大 60 秒)が明けるまでログインできないことがあります。",
     "曲と upload token、Bunri の接続設定はそのままです。",
 ]
@@ -249,7 +249,7 @@ def _http_label(exc: PocketHTTPError, *, with_code: bool = True) -> str:
 
 
 def _rate_limited(exc: PocketHTTPError) -> str:
-    message = "音源ポケットが要求を制限しました。しばらく待って再実行してください。"
+    message = "Bunri Pocket が要求を制限しました。しばらく待って再実行してください。"
     return message + (f"(目安: {exc.retry_after} 秒後)" if exc.retry_after else "")
 
 
@@ -259,16 +259,16 @@ def safe_probe_error(exc: BaseException) -> str:
         message = str(exc)
     elif isinstance(exc, PocketHTTPError):
         messages = {
-            401: "upload token が無効です。音源ポケットで token を再発行した場合は接続し直してください。",
-            404: "接続先に音源ポケットの API が見つかりません。接続先 URL を確認してください。",
-            503: "音源ポケットを利用できません。時間をおいて再実行してください。",
+            401: "upload token が無効です。Bunri Pocket で token を再発行した場合は接続し直してください。",
+            404: "接続先に Bunri Pocket の API が見つかりません。接続先 URL を確認してください。",
+            503: "Bunri Pocket を利用できません。時間をおいて再実行してください。",
         }
         if exc.status == 429:
             message = _rate_limited(exc)
         else:
-            message = messages.get(exc.status, f"音源ポケットとの通信に失敗しました({_http_label(exc)})。")
+            message = messages.get(exc.status, f"Bunri Pocket との通信に失敗しました({_http_label(exc)})。")
     elif isinstance(exc, OSError):
-        message = "音源ポケットに接続できませんでした。"
+        message = "Bunri Pocket に接続できませんでした。"
     else:
         message = _ERROR_MESSAGES["undetermined"]
     return message + UNCHANGED
@@ -279,22 +279,22 @@ def _rejection_message(exc: BaseException | None) -> str:
     # PocketHTTPError describes 422 as a document mismatch, which is wrong for
     # a rejected KDF.
     if not isinstance(exc, PocketHTTPError):
-        return "音源ポケットが要求を拒否しました。"
+        return "Bunri Pocket が要求を拒否しました。"
     if exc.status == 401:
-        return "upload token が無効です。音源ポケットで token を再発行した場合は接続し直してください。"
+        return "upload token が無効です。Bunri Pocket で token を再発行した場合は接続し直してください。"
     if exc.status == 403:
         if exc.code == "ORIGIN_MISMATCH":
-            return "音源ポケットが Origin の不一致として拒否しました。接続先 URL と音源ポケットの設定を確認してください。"
-        return "音源ポケットの手前で要求が拒否されました(HTTP 403)。接続先の保護設定を確認してください。"
+            return "Bunri Pocket が Origin の不一致として拒否しました。接続先 URL と Bunri Pocket の設定を確認してください。"
+        return "Bunri Pocket の手前で要求が拒否されました(HTTP 403)。接続先の保護設定を確認してください。"
     if exc.status == 404:
-        return "音源ポケットに再設定の経路がありません。音源ポケットを 0.4.0 以降へ更新するか、接続先 URL を確認してください。"
+        return "Bunri Pocket に再設定の経路がありません。Bunri Pocket を 0.4.0 以降へ更新するか、接続先 URL を確認してください。"
     if exc.status == 422 and exc.code == "UNSUPPORTED_KDF":
-        return "この Bunri の鍵導出方式を音源ポケットが受け付けません。Bunri を更新してください。"
+        return "この Bunri の鍵導出方式を Bunri Pocket が受け付けません。Bunri を更新してください。"
     if exc.status in _FORMAT_REJECTION_STATUSES:
-        return f"音源ポケットが要求の形式を拒否しました({_http_label(exc)})。Bunri と音源ポケットの版の組み合わせを確認してください。"
+        return f"Bunri Pocket が要求の形式を拒否しました({_http_label(exc)})。Bunri と Bunri Pocket の版の組み合わせを確認してください。"
     if exc.status == 429:
         return _rate_limited(exc)
-    return f"音源ポケットが要求を拒否しました({_http_label(exc)})。"
+    return f"Bunri Pocket が要求を拒否しました({_http_label(exc)})。"
 
 
 def outcome_messages(outcome: ResetOutcome) -> list[str]:
@@ -303,19 +303,19 @@ def outcome_messages(outcome: ResetOutcome) -> list[str]:
         first = (
             "閲覧パスワードを決め直しました。"
             if outcome.via == "response"
-            else "音源ポケットからの応答を確認できなかったため、結果を問い合わせました。再設定は完了していました。"
+            else "Bunri Pocket からの応答を確認できなかったため、結果を問い合わせました。再設定は完了していました。"
         )
         return [first, *_AFTER_COMPLETION]
     if outcome.state == "retry_later":
-        return ["音源ポケットの認証情報または保存領域を利用できませんでした。時間をおいて同じ操作を再実行してください。"]
+        return ["Bunri Pocket の認証情報または保存領域を利用できませんでした。時間をおいて同じ操作を再実行してください。"]
     if outcome.state == "not_applied" and outcome.via == "response":
         return [_rejection_message(outcome.error), UNCHANGED]
     if outcome.state == "not_applied":
         return [
-            "音源ポケットからの応答を確認できなかったため、結果を問い合わせました。再設定は反映されていません。閲覧パスワードは以前のままです。",
+            "Bunri Pocket からの応答を確認できなかったため、結果を問い合わせました。再設定は反映されていません。閲覧パスワードは以前のままです。",
             "同じ操作をもう一度実行してください。再実行では今回と同じパスワードを使ってください(遅れて届いた前回の要求が後から反映されても結果が変わらないようにするため)。",
         ]
     return [
-        "音源ポケットからの応答を確認できなかったため、結果を問い合わせましたが、確認できませんでした。",
+        "Bunri Pocket からの応答を確認できなかったため、結果を問い合わせましたが、確認できませんでした。",
         "再設定が完了したかどうかは分かりません。新しいパスワードでログインできれば完了しています。古いパスワードで入れる場合は完了していません。同じ操作をもう一度実行しても安全です。再実行では今回と同じパスワードを使ってください。",
     ]

@@ -295,7 +295,7 @@ def test_pocket_sync_all_failure_does_not_recapture_exit(tmp_path, monkeypatch):
 
 
 PAN_SPLIT_UNSUPPORTED_NOTICE = (
-    "この音源ポケットは L のみ / R のみに未対応です。音源ポケットを更新して再同期すると送られます"
+    "この Bunri Pocket は L のみ / R のみに未対応です。Bunri Pocket を更新して再同期すると送られます"
 )
 
 
@@ -421,7 +421,7 @@ def test_pocket_delete_song_id_with_yes_needs_no_local_package(tmp_path, monkeyp
     )
     assert result.exit_code == 0, result.output
     assert calls[0].song_id == "abcdef123456" and calls[0].safe_name is None
-    assert "音源ポケットから削除しました: abcdef123456" in _plain(result.output)
+    assert "Bunri Pocket から削除しました: abcdef123456" in _plain(result.output)
 
 
 def test_pocket_delete_stops_when_connection_changes_after_confirmation(tmp_path, monkeypatch):
@@ -630,7 +630,7 @@ def test_missing_input_file_is_rejected(tmp_path):
 _RESET_URL = "https://reset-pocket.invalid/shelf"
 _RESET_PASSWORD = "new-viewing-password-01"
 _RESET_COMPLETED = (
-    "音源ポケットにログインしていたすべての端末はログアウトされました。新しいパスワードで入り直してください。",
+    "Bunri Pocket にログインしていたすべての端末はログアウトされました。新しいパスワードで入り直してください。",
     "直前にログインに失敗していた場合は、待ち時間(最大 60 秒)が明けるまでログインできないことがあります。",
     "曲と upload token、Bunri の接続設定はそのままです。",
 )
@@ -755,7 +755,7 @@ def test_pocket_reset_password_points_an_older_pocket_to_the_update(tmp_path, mo
     pocket = _reset_setup(tmp_path, monkeypatch, _ResetPocket(capabilities))
     result = _reset_run(tmp_path)
     assert result.exit_code == 1
-    assert _shown(result, "この音源ポケットは閲覧パスワードの再設定に未対応です。音源ポケットを 0.4.0 以降へ更新してください。閲覧パスワードは変わっていません。")
+    assert _shown(result, "この Bunri Pocket は閲覧パスワードの再設定に未対応です。Bunri Pocket を 0.4.0 以降へ更新してください。閲覧パスワードは変わっていません。")
     assert not _shown(result, "新しい閲覧パスワード")
     assert pocket.bodies == []
     _assert_no_reset_secrets(result, pocket)
@@ -766,7 +766,7 @@ def test_pocket_reset_password_does_not_call_unreadable_capabilities_unsupported
     pocket = _reset_setup(tmp_path, monkeypatch, _ResetPocket(capabilities))
     result = _reset_run(tmp_path)
     assert result.exit_code == 1
-    assert _shown(result, "音源ポケットの対応状況を確認できませんでした。閲覧パスワードは変わっていません。")
+    assert _shown(result, "Bunri Pocket の対応状況を確認できませんでした。閲覧パスワードは変わっていません。")
     assert not _shown(result, "未対応")
     assert pocket.bodies == []
     _assert_no_reset_secrets(result, pocket)
@@ -776,8 +776,8 @@ def test_pocket_reset_password_reports_a_failed_capabilities_read(tmp_path, monk
     from bunri.pocket.http import PocketHTTPError
 
     for failure, message in (
-        (PocketHTTPError(401, "UNAUTHORIZED", _RESET_URL), "upload token が無効です。音源ポケットで token を再発行した場合は接続し直してください。"),
-        (OSError(f"cannot reach {_RESET_URL}"), "音源ポケットに接続できませんでした。"),
+        (PocketHTTPError(401, "UNAUTHORIZED", _RESET_URL), "upload token が無効です。Bunri Pocket で token を再発行した場合は接続し直してください。"),
+        (OSError(f"cannot reach {_RESET_URL}"), "Bunri Pocket に接続できませんでした。"),
     ):
         pocket = _reset_setup(tmp_path, monkeypatch, _ResetPocket(failure))
         result = _reset_run(tmp_path)
@@ -809,7 +809,7 @@ def test_pocket_reset_password_sends_a_key_derived_from_a_fresh_salt(tmp_path, m
     assert pocket.created == [(_RESET_URL, _reset_token())]
     # The confirmation names the destination and what success does.
     assert _shown(result, f"接続先: {_RESET_URL}")
-    assert _shown(result, "成功すると、音源ポケットにログインしていたすべての端末がログアウトされます。")
+    assert _shown(result, "成功すると、Bunri Pocket にログインしていたすべての端末がログアウトされます。")
     assert _shown(result, "この操作を続けますか？")
     (body,) = pocket.bodies
     salt, derived_key = parse_reset_request(json.loads(body))
@@ -851,12 +851,12 @@ def test_pocket_reset_password_rejects_bad_input_before_sending(tmp_path, monkey
 @pytest.mark.parametrize(
     ("status", "code", "retry_after", "message"),
     [
-        (401, "UNAUTHORIZED", None, "upload token が無効です。音源ポケットで token を再発行した場合は接続し直してください。"),
-        (403, "ORIGIN_MISMATCH", None, "音源ポケットが Origin の不一致として拒否しました。接続先 URL と音源ポケットの設定を確認してください。"),
-        (404, "NOT_FOUND", None, "音源ポケットに再設定の経路がありません。音源ポケットを 0.4.0 以降へ更新するか、接続先 URL を確認してください。"),
-        (422, "UNSUPPORTED_KDF", None, "この Bunri の鍵導出方式を音源ポケットが受け付けません。Bunri を更新してください。"),
-        (400, "INVALID_REQUEST", None, "音源ポケットが要求の形式を拒否しました(HTTP 400 INVALID_REQUEST)。Bunri と音源ポケットの版の組み合わせを確認してください。"),
-        (429, "RATE_LIMITED", "30", "音源ポケットが要求を制限しました。しばらく待って再実行してください。(目安: 30 秒後)"),
+        (401, "UNAUTHORIZED", None, "upload token が無効です。Bunri Pocket で token を再発行した場合は接続し直してください。"),
+        (403, "ORIGIN_MISMATCH", None, "Bunri Pocket が Origin の不一致として拒否しました。接続先 URL と Bunri Pocket の設定を確認してください。"),
+        (404, "NOT_FOUND", None, "Bunri Pocket に再設定の経路がありません。Bunri Pocket を 0.4.0 以降へ更新するか、接続先 URL を確認してください。"),
+        (422, "UNSUPPORTED_KDF", None, "この Bunri の鍵導出方式を Bunri Pocket が受け付けません。Bunri を更新してください。"),
+        (400, "INVALID_REQUEST", None, "Bunri Pocket が要求の形式を拒否しました(HTTP 400 INVALID_REQUEST)。Bunri と Bunri Pocket の版の組み合わせを確認してください。"),
+        (429, "RATE_LIMITED", "30", "Bunri Pocket が要求を制限しました。しばらく待って再実行してください。(目安: 30 秒後)"),
     ],
 )
 def test_pocket_reset_password_reports_a_rejection_as_unchanged(tmp_path, monkeypatch, status, code, retry_after, message):
@@ -880,7 +880,7 @@ def test_pocket_reset_password_503_only_asks_for_a_retry(tmp_path, monkeypatch):
     pocket = _reset_setup(tmp_path, monkeypatch, _ResetPocket(reset=failure))
     result = _reset_run(tmp_path)
     assert result.exit_code == 1
-    assert _shown(result, "音源ポケットの認証情報または保存領域を利用できませんでした。時間をおいて同じ操作を再実行してください。")
+    assert _shown(result, "Bunri Pocket の認証情報または保存領域を利用できませんでした。時間をおいて同じ操作を再実行してください。")
     assert not _shown(result, "変わっていません") and not _shown(result, "決め直しました")
     assert pocket.auth_calls == 0
     _assert_no_reset_secrets(result, pocket)
@@ -904,8 +904,8 @@ def test_pocket_reset_password_confirms_a_lost_response_as_completed(tmp_path, m
     )
     result = _reset_run(tmp_path)
     assert result.exit_code == 0, result.output
-    assert _shown(result, "音源ポケットからの応答を確認できませんでした。音源ポケットに結果を問い合わせています…")
-    assert _shown(result, "音源ポケットからの応答を確認できなかったため、結果を問い合わせました。再設定は完了していました。")
+    assert _shown(result, "Bunri Pocket からの応答を確認できませんでした。Bunri Pocket に結果を問い合わせています…")
+    assert _shown(result, "Bunri Pocket からの応答を確認できなかったため、結果を問い合わせました。再設定は完了していました。")
     for line in _RESET_COMPLETED:
         assert _shown(result, line)
     assert not _shown(result, "変わっていません") and not _shown(result, "reset-pocket.invalid/shelf/api")

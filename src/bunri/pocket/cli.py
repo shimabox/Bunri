@@ -49,7 +49,7 @@ app = typer.Typer(
 console = Console()
 err_console = Console(stderr=True)
 
-PAN_SPLIT_UNSUPPORTED_NOTICE = "この音源ポケットは L のみ / R のみに未対応です。音源ポケットを更新して再同期すると送られます"
+PAN_SPLIT_UNSUPPORTED_NOTICE = "この Bunri Pocket は L のみ / R のみに未対応です。Bunri Pocket を更新して再同期すると送られます"
 
 
 def _safe_display(value: str) -> str:
@@ -210,7 +210,7 @@ def delete_command(
                 client=PocketHTTPClient(config.base_url, config.token),
             )
             if not tracks:
-                console.print("音源ポケットに削除できる曲はありません。")
+                console.print("Bunri Pocket に削除できる曲はありません。")
                 return
             console.print("Bunri Pocket から削除する曲を選択してください。")
             for index, track in enumerate(tracks, 1):
@@ -268,7 +268,7 @@ def delete_command(
         _fail(safe_delete_error(exc))
     finally:
         mutation_lock.release()
-    console.print(f"音源ポケットから削除しました: {result.song_id}")
+    console.print(f"Bunri Pocket から削除しました: {result.song_id}")
 
 
 @app.command("reset-password")
@@ -302,7 +302,7 @@ def reset_password_command(
         markup=False,
         highlight=False,
     )
-    console.print("  成功すると、音源ポケットにログインしていたすべての端末がログアウトされます。")
+    console.print("  成功すると、Bunri Pocket にログインしていたすべての端末がログアウトされます。")
     console.print("  曲と upload token はそのままです。")
     # Confirmed before the password is typed, so declining leaves no secret
     # in memory.
@@ -319,7 +319,7 @@ def reset_password_command(
         _fail("2 回の入力が一致しません。閲覧パスワードは変わっていません。")
 
     def announce_confirmation() -> None:
-        console.print("音源ポケットからの応答を確認できませんでした。音源ポケットに結果を問い合わせています…")
+        console.print("Bunri Pocket からの応答を確認できませんでした。Bunri Pocket に結果を問い合わせています…")
 
     try:
         outcome = reset_with_password(client, password, on_confirm=announce_confirmation)

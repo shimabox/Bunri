@@ -552,9 +552,9 @@
     <p class="sw-sub">音源から楽器別の練習パッケージを作る</p>
     <div class="sw-pocket-bar">
       <div id="sw-pocket-banner" class="sw-pocket-banner" hidden>Bunri Pocket 連携中</div>
-      <button type="button" id="sw-pocket-settings" class="sw-link-btn" hidden>音源ポケットの設定</button>
-      <span id="sw-pocket-disconnected" class="sw-pocket-disconnected" hidden>音源ポケットに接続していません</span>
-      <button type="button" id="sw-pocket-connect" class="sw-btn sw-pocket-connect" hidden>音源ポケットに接続</button>
+      <button type="button" id="sw-pocket-settings" class="sw-link-btn" hidden>Bunri Pocket の設定</button>
+      <span id="sw-pocket-disconnected" class="sw-pocket-disconnected" hidden>Bunri Pocket に接続していません</span>
+      <button type="button" id="sw-pocket-connect" class="sw-btn sw-pocket-connect" hidden>Bunri Pocket に接続</button>
     </div>
   </div>
 </header>
@@ -613,7 +613,7 @@
     </section>
     <p id="sw-remote-only-error" class="sw-upload-error" role="status" aria-live="polite" hidden></p>
     <section id="sw-remote-only" class="sw-remote-only" aria-labelledby="sw-remote-only-title" hidden>
-      <h3 id="sw-remote-only-title">音源ポケットにのみある曲</h3>
+      <h3 id="sw-remote-only-title">Bunri Pocket にのみある曲</h3>
       <p class="sw-pocket-note">読み取り専用です。削除するには CLI の --select または --song-id を使ってください。</p>
       <ul id="sw-remote-only-list" class="sw-remote-only-list"></ul>
     </section>
@@ -629,12 +629,12 @@
       <li>練習パッケージ</li>
       <li>この曲の全ジョブ履歴とログ</li>
       <li>ほかの曲と共有していないアップロード元とキャッシュ</li>
-      <li id="sw-delete-pocket-summary" hidden>音源ポケットの library、manifest、media</li>
+      <li id="sw-delete-pocket-summary" hidden>Bunri Pocket の library、manifest、media</li>
     </ul>
     <label id="sw-delete-pocket-option" hidden>
       <input type="checkbox" id="sw-delete-pocket"> Bunri Pocket からも削除する
     </label>
-    <p id="sw-delete-pocket-note" class="sw-pocket-note" hidden>音源ポケットからの削除を確認してからローカルデータを削除します。</p>
+    <p id="sw-delete-pocket-note" class="sw-pocket-note" hidden>Bunri Pocket からの削除を確認してからローカルデータを削除します。</p>
     <p class="sw-delete-warning">この操作は取り消せません。</p>
     <div class="sw-delete-actions">
       <button type="button" id="sw-delete-cancel" class="sw-btn">キャンセル</button>
@@ -646,7 +646,7 @@
 
 <dialog id="sw-pocket-settings-dialog" class="sw-dialog" aria-labelledby="sw-pocket-settings-title">
   <div class="sw-dialog-inner">
-    <h2 id="sw-pocket-settings-title">音源ポケットの設定</h2>
+    <h2 id="sw-pocket-settings-title">Bunri Pocket の設定</h2>
     <ul class="sw-settings-list">
       <li>
         <button type="button" id="sw-settings-change" class="sw-btn">接続先を変更</button>
@@ -671,10 +671,10 @@
      browser, and a form is what makes it offer to save what was typed. -->
 <dialog id="sw-connect-dialog" class="sw-dialog" aria-labelledby="sw-connect-title">
   <div class="sw-dialog-inner">
-    <h2 id="sw-connect-title">音源ポケットに接続</h2>
+    <h2 id="sw-connect-title">Bunri Pocket に接続</h2>
     <p id="sw-connect-description" class="sw-dialog-text"></p>
     <div class="sw-dialog-field">
-      <label for="sw-connect-url">音源ポケットの URL</label>
+      <label for="sw-connect-url">Bunri Pocket の URL</label>
       <input id="sw-connect-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-pocket.example">
     </div>
     <div class="sw-dialog-field">
@@ -694,7 +694,7 @@
   <div class="sw-dialog-inner">
     <h2 id="sw-reset-title">閲覧パスワードを再設定</h2>
     <div id="sw-reset-form">
-      <p class="sw-dialog-text">音源ポケットの閲覧パスワードを新しく決めます。成功すると、音源ポケットにログインしていたすべての端末がログアウトされます。曲と upload token はそのままです。</p>
+      <p class="sw-dialog-text">Bunri Pocket の閲覧パスワードを新しく決めます。成功すると、Bunri Pocket にログインしていたすべての端末がログアウトされます。曲と upload token はそのままです。</p>
       <div class="sw-dialog-field">
         <label for="sw-reset-password">新しい閲覧パスワード</label>
         <input id="sw-reset-password" type="password" autocomplete="new-password">
@@ -704,7 +704,7 @@
         <input id="sw-reset-password-confirm" type="password" autocomplete="new-password">
       </div>
       <p class="sw-dialog-note">12 文字以上。入力した文字をそのまま使います(大文字と小文字、空白、記号を区別します)。パスワードはこのブラウザの中で鍵に変換され、そのままの形では送信されません。</p>
-      <p id="sw-reset-waiting" class="sw-dialog-note" role="status" hidden>音源ポケットの応答を待っています。応答が返らない場合は結果を問い合わせるため、2 分ほどかかることがあります。</p>
+      <p id="sw-reset-waiting" class="sw-dialog-note" role="status" hidden>Bunri Pocket の応答を待っています。応答が返らない場合は結果を問い合わせるため、2 分ほどかかることがあります。</p>
     </div>
     <div id="sw-reset-result" class="sw-reset-result" role="status" hidden></div>
     <div class="sw-dialog-actions">
@@ -718,10 +718,10 @@
 
 <dialog id="sw-disconnect-dialog" class="sw-dialog sw-dialog-danger" aria-labelledby="sw-disconnect-title">
   <div class="sw-dialog-inner">
-    <h2 id="sw-disconnect-title">音源ポケットとの接続を解除しますか？</h2>
+    <h2 id="sw-disconnect-title">Bunri Pocket との接続を解除しますか？</h2>
     <ul class="sw-dialog-summary">
       <li>この出力先に保存した接続先と upload token を消します。</li>
-      <li>音源ポケットにある曲と、手元の曲は消えません。</li>
+      <li>Bunri Pocket にある曲と、手元の曲は消えません。</li>
       <li>もう一度使うには、接続し直してください。</li>
     </ul>
     <div class="sw-dialog-actions">
@@ -758,7 +758,7 @@
   var KDF_DK_LEN = 32;
   var KDF_SALT_LEN = 16;
   var MIN_PASSWORD_CODEPOINTS = 12;
-  var PAN_SPLIT_UNSUPPORTED_NOTICE = "この音源ポケットは L のみ / R のみに未対応です。音源ポケットを更新して再同期すると送られます";
+  var PAN_SPLIT_UNSUPPORTED_NOTICE = "この Bunri Pocket は L のみ / R のみに未対応です。Bunri Pocket を更新して再同期すると送られます";
 
   var dropzone = document.getElementById("sw-dropzone");
   var fileInput = document.getElementById("sw-file-input");
@@ -947,7 +947,7 @@
         if (!res.ok) {
           return res.json().catch(function () { return {}; }).then(function (body) {
             if (res.status === 409) {
-              throw new Error("この曲は音源ポケットから削除中です。完了後に再度お試しください。");
+              throw new Error("この曲は Bunri Pocket から削除中です。完了後に再度お試しください。");
             }
             throw new Error(body.detail || ("アップロードに失敗しました (" + res.status + ")"));
           });
@@ -1069,7 +1069,7 @@
       pocketCount.classList.remove("is-error");
     } else if (pocketChecking) {
       var elapsed = Math.floor((Date.now() - pocketStatusStartedAt) / 1000);
-      pocketCount.textContent = "音源ポケットの状態を確認しています… (" + fmtMMSS(elapsed) + ")";
+      pocketCount.textContent = "Bunri Pocket の状態を確認しています… (" + fmtMMSS(elapsed) + ")";
       pocketCount.classList.remove("is-error");
     } else {
       pocketCount.textContent = pocketCountText;
@@ -1126,7 +1126,7 @@
   }
 
   function renderPocketStatusFailure(message) {
-    pocketCountText = (message || "音源ポケットの状態を確認できません。") + " · " + localHHMM();
+    pocketCountText = (message || "Bunri Pocket の状態を確認できません。") + " · " + localHHMM();
     pocketCountIsError = true;
   }
 
@@ -1194,10 +1194,10 @@
   function openConnectDialog() {
     if (connectSubmitting) return;
     var replacing = pocketConnected;
-    connectTitle.textContent = replacing ? "接続先を変更" : "音源ポケットに接続";
+    connectTitle.textContent = replacing ? "接続先を変更" : "Bunri Pocket に接続";
     connectDescription.textContent = replacing
       ? "現在の接続を置き換えます。保存済みの upload token は新しいものに置き換わります。曲の状態は接続後に確認し直します。"
-      : "音源ポケットの URL と upload token を入力してください。upload token は音源ポケットの設定画面で確認できます。";
+      : "Bunri Pocket の URL と upload token を入力してください。upload token は Bunri Pocket の設定画面で確認できます。";
     connectSubmitLabel = replacing ? "置き換える" : "接続する";
     connectUrl.value = "";
     connectToken.value = "";
@@ -2101,7 +2101,7 @@
           });
         }
         if (status.state === "unknown") {
-          remoteOnlyError.textContent = status.message || "音源ポケットの状態を確認できません。";
+          remoteOnlyError.textContent = status.message || "Bunri Pocket の状態を確認できません。";
           remoteOnlyError.hidden = false;
         } else {
           remoteOnlyError.textContent = "";
@@ -2120,7 +2120,7 @@
       })
       .catch(function () {
         if (generation !== pocketStatusGeneration) return;
-        remoteOnlyError.textContent = "音源ポケットの状態を確認できません。";
+        remoteOnlyError.textContent = "Bunri Pocket の状態を確認できません。";
         remoteOnlyError.hidden = false;
         renderRemoteOnly();
         renderPocketStatusFailure();

@@ -281,7 +281,7 @@ def test_remote_only_tracks_survive_unknown_shelf_status(tmp_path):
         {
             "connected": True,
             "state": "unknown",
-            "message": "音源ポケットの状態を確認できません。",
+            "message": "Bunri Pocket の状態を確認できません。",
             "package_count": 0,
             "target_count": 0,
             "songs": [],
@@ -317,11 +317,11 @@ def test_remote_only_tracks_survive_unknown_shelf_status(tmp_path):
         page.wait_for_selector("#sw-remote-only-error:not([hidden])")
 
         assert page.locator("#sw-remote-only-error").text_content() == (
-            "音源ポケットの状態を確認できません。"
+            "Bunri Pocket の状態を確認できません。"
         )
         count = page.locator("#sw-pocket-count")
         assert re.fullmatch(
-            r"音源ポケットの状態を確認できません。 · \d{2}:\d{2}",
+            r"Bunri Pocket の状態を確認できません。 · \d{2}:\d{2}",
             count.text_content(),
         )
         assert "is-error" in count.get_attribute("class").split()
@@ -475,7 +475,7 @@ def test_separation_upload_shows_safe_message_for_pending_delete_409(tmp_path):
         )
 
         assert page.locator("#sw-upload-error").text_content() == (
-            "この曲は音源ポケットから削除中です。完了後に再度お試しください。"
+            "この曲は Bunri Pocket から削除中です。完了後に再度お試しください。"
         )
 
 
@@ -647,7 +647,7 @@ def test_pocket_connection_and_checking_render_before_status_responds(tmp_path):
         assert refresh.locator(".sw-refresh-spinner").count() == 1
         count = page.locator("#sw-pocket-count")
         first_count = count.text_content()
-        assert re.fullmatch(r"音源ポケットの状態を確認しています… \(\d+:\d{2}\)", first_count)
+        assert re.fullmatch(r"Bunri Pocket の状態を確認しています… \(\d+:\d{2}\)", first_count)
         page.wait_for_function(
             "previous => document.getElementById('sw-pocket-count').textContent !== previous",
             arg=first_count,
@@ -758,7 +758,7 @@ def test_pocket_upload_and_delete_stay_usable_while_status_is_being_checked(tmp_
 @_needs_browser
 def test_pocket_recheck_drops_what_the_failed_check_said(tmp_path):
     out_dir, _digest, _fingerprint = _connected_out_dir_with_one_package(tmp_path)
-    unknown = "音源ポケットの状態を確認できません。"
+    unknown = "Bunri Pocket の状態を確認できません。"
     calls = []
 
     def fail_first_status_then_hold(page):
@@ -835,7 +835,7 @@ def test_pocket_header_buttons_keep_their_place_when_the_note_changes(
     ) as page:
         page.wait_for_function(
             "document.getElementById('sw-pocket-count').textContent.startsWith("
-            "'音源ポケットの状態を確認しています')"
+            "'Bunri Pocket の状態を確認しています')"
         )
         while_checking = boxes(page)
 
@@ -922,7 +922,7 @@ def test_pocket_status_failure_shows_error_and_restores_button(tmp_path, failure
             "document.getElementById('sw-pocket-count').classList.contains('is-error')"
         )
         assert re.fullmatch(
-            r"音源ポケットの状態を確認できません。 · \d{2}:\d{2}",
+            r"Bunri Pocket の状態を確認できません。 · \d{2}:\d{2}",
             count.text_content(),
         )
         assert "is-error" in count.get_attribute("class").split()
@@ -1349,7 +1349,7 @@ def test_single_pocket_upload_button_recovers_after_409(tmp_path):
 
 
 PAN_SPLIT_UNSUPPORTED_NOTICE = (
-    "この音源ポケットは L のみ / R のみに未対応です。音源ポケットを更新して再同期すると送られます"
+    "この Bunri Pocket は L のみ / R のみに未対応です。Bunri Pocket を更新して再同期すると送られます"
 )
 
 
@@ -2825,8 +2825,8 @@ def _wait_connected_header(page) -> None:
 
 def _wait_disconnected_header(page) -> None:
     page.wait_for_selector("#sw-pocket-connect", state="visible")
-    assert page.locator("#sw-pocket-connect").text_content() == "音源ポケットに接続"
-    assert page.locator("#sw-pocket-disconnected").text_content() == "音源ポケットに接続していません"
+    assert page.locator("#sw-pocket-connect").text_content() == "Bunri Pocket に接続"
+    assert page.locator("#sw-pocket-disconnected").text_content() == "Bunri Pocket に接続していません"
     assert page.locator("#sw-pocket-disconnected").is_visible()
     assert not page.locator("#sw-pocket-settings").is_visible()
     assert not page.locator("#sw-pocket-banner").is_visible()
@@ -2856,7 +2856,7 @@ def test_connecting_from_the_page_saves_the_settings_without_showing_the_token(t
 
         page.click("#sw-pocket-connect")
         page.wait_for_selector("#sw-connect-dialog[open]")
-        assert page.locator("#sw-connect-title").text_content() == "音源ポケットに接続"
+        assert page.locator("#sw-connect-title").text_content() == "Bunri Pocket に接続"
         assert page.locator("#sw-connect-submit").text_content() == "接続する"
         assert page.locator("#sw-connect-token").get_attribute("type") == "password"
         assert ".pocket ディレクトリを削除" not in page.locator("#sw-connect-dialog").text_content()
@@ -2901,7 +2901,7 @@ def test_pocket_settings_dialog_leads_to_each_of_its_three_dialogs(tmp_path):
         config_before = (out_dir / ".pocket" / "config.json").read_bytes()
 
         _open_settings(page)
-        assert page.locator("#sw-pocket-settings-title").text_content() == "音源ポケットの設定"
+        assert page.locator("#sw-pocket-settings-title").text_content() == "Bunri Pocket の設定"
         assert page.locator("#sw-pocket-settings-dialog .sw-settings-list button").all_text_contents() == [
             "接続先を変更",
             "閲覧パスワードを再設定",
@@ -2945,10 +2945,10 @@ def test_pocket_settings_dialog_leads_to_each_of_its_three_dialogs(tmp_path):
         page.click("#sw-settings-disconnect")
         page.wait_for_selector("#sw-disconnect-dialog[open]")
         assert not _is_open(page, "#sw-pocket-settings-dialog")
-        assert page.locator("#sw-disconnect-title").text_content() == "音源ポケットとの接続を解除しますか？"
+        assert page.locator("#sw-disconnect-title").text_content() == "Bunri Pocket との接続を解除しますか？"
         assert page.locator("#sw-disconnect-dialog li").all_text_contents() == [
             "この出力先に保存した接続先と upload token を消します。",
-            "音源ポケットにある曲と、手元の曲は消えません。",
+            "Bunri Pocket にある曲と、手元の曲は消えません。",
             "もう一度使うには、接続し直してください。",
         ]
         # Cancelling changes nothing either.
@@ -3201,7 +3201,7 @@ def test_reset_dialog_shows_a_rejection_by_the_pocket_as_unchanged(tmp_path):
         page.click("#sw-reset-submit")
         lines = _reset_result_lines(page)
         assert lines == [
-            "upload token が無効です。音源ポケットで token を再発行した場合は接続し直してください。",
+            "upload token が無効です。Bunri Pocket で token を再発行した場合は接続し直してください。",
             "閲覧パスワードは変わっていません。",
         ]
         assert "is-failed" in page.locator("#sw-reset-result").get_attribute("class")
@@ -3224,7 +3224,7 @@ def test_reset_dialog_says_so_when_the_result_cannot_be_confirmed(tmp_path, monk
         _fill_reset(page, _PAGE_PASSWORD)
         page.click("#sw-reset-submit")
         lines = _reset_result_lines(page)
-        assert lines[0] == "音源ポケットからの応答を確認できなかったため、結果を問い合わせましたが、確認できませんでした。"
+        assert lines[0] == "Bunri Pocket からの応答を確認できなかったため、結果を問い合わせましたが、確認できませんでした。"
         assert "is-unknown" in page.locator("#sw-reset-result").get_attribute("class")
         (params,) = {item.header("Authorization") for item in pocket.recorded("GET", "/api/v1/auth/params")}
         assert params is None
@@ -3243,7 +3243,7 @@ def test_reset_dialog_keeps_the_form_when_the_pocket_is_too_old(tmp_path):
             "document.getElementById('sw-reset-error').textContent.includes('0.4.0 以降へ更新')"
         )
         assert page.locator("#sw-reset-error").text_content() == (
-            "この音源ポケットは閲覧パスワードの再設定に未対応です。音源ポケットを 0.4.0 以降へ更新してください。"
+            "この Bunri Pocket は閲覧パスワードの再設定に未対応です。Bunri Pocket を 0.4.0 以降へ更新してください。"
             "閲覧パスワードは変わっていません。"
         )
         assert page.locator("#sw-reset-form").is_visible()
