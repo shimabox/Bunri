@@ -20,6 +20,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 _MAKEFILE = _REPO_ROOT / "Makefile"
 _SETUP_SCRIPT = _REPO_ROOT / "setup.sh"
 _README = _REPO_ROOT / "README.md"
+_DOCS = _REPO_ROOT / "docs"
 skip_module_without(_MAKEFILE)
 skip_module_without(_SETUP_SCRIPT)
 
@@ -77,5 +78,7 @@ def test_a_file_name_given_to_make_is_never_run(make: str, tmp_path: Path, name:
 
 def test_no_document_passes_a_file_name_to_make() -> None:
     assert "FILE" not in _MAKEFILE.read_text(encoding="utf-8")
-    for path in (_README, _SETUP_SCRIPT):
+    documents = sorted(_DOCS.glob("*.md"))
+    assert documents
+    for path in (_README, _SETUP_SCRIPT, *documents):
         assert "make separate" not in path.read_text(encoding="utf-8"), path.name

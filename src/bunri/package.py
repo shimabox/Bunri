@@ -599,7 +599,7 @@ def add_pan_split(
     # The package's own copy of the stem, when it is still there, must be the
     # one the split is made from: another package sharing this cache may have
     # re-separated it with a different model since. The copy may have been
-    # deleted (the README says the wavs can go), and then the cache is it.
+    # deleted (docs/files.md says the wavs can go), and then the cache is it.
     package_stem = package_dir / f"{safe}.{spec.target}.wav"
     if is_real_file_in(package_stem, package_dir.resolve()) and not _same_file_content(
         package_stem, stem

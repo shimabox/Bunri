@@ -55,7 +55,7 @@ section{scroll-margin-top:10px}@media(max-width:720px){.pair{grid-template-colum
 
 <section id="setup"><h2>Bunri を入れる</h2>
 <h3>使えるパソコン</h3>
-<p>Apple Silicon(M1 以降)の Mac で、macOS 14 以降のものか、Linux です。Windows では WSL2 を使います。入れ方は <a href="https://github.com/shimabox/Bunri#readme">README</a> の「Windows で使う」にあります。Intel の Mac では使えません。</p>
+<p>Apple Silicon(M1 以降)の Mac で、macOS 14 以降のものか、Linux です。Windows では WSL2 を使います。入れ方は <a href="https://github.com/shimabox/Bunri/blob/main/docs/install.md#windows">インストールとアンインストール</a> の「Windows で使う」にあります。Intel の Mac では使えません。</p>
 <h3>先に入れておくもの</h3>
 <p>Mac の場合です。どちらも、入っていれば要りません。</p>
 <ul><li><b>Xcode Command Line Tools</b>。ターミナルで <code>xcode-select --install</code> を実行します。</li>
@@ -251,6 +251,6 @@ make setup</code></pre>
 <ol><li>Cloudflare の画面で「コンピュート」→「Workers &amp; Pages」を開きます。名前と URL が、出たものと同じ Worker を削除します。</li>
 <li>Worker が見つかったのと同じアカウントで、「ストレージとデータベース」→「R2 オブジェクトストレージ」を開きます。名前が、出たものと同じバケットを開き、<b>中身が <code>tracks</code> と <code>_system</code> だけか</b>を確かめます。それが Bunri Pocket のものです。ほかのものがあれば、消さないでください。なければ、バケットを削除します。中に曲が残っていると消せないことがあります。そのときは、画面の案内に従ってください。</li></ol>
 <h3>Bunri をやめる</h3>
-<p>Bunri のフォルダを消します。中の <code>out</code> には作った曲が入っているので、残したい曲は先に別の場所へ移してください。一緒に入れたものの消し方は、<a href="https://github.com/shimabox/Bunri#readme">README</a> の「アンインストール」にあります。</p></section>
+<p>Bunri のフォルダを消します。中の <code>out</code> には作った曲が入っているので、残したい曲は先に別の場所へ移してください。一緒に入れたものの消し方は、<a href="https://github.com/shimabox/Bunri/blob/main/docs/install.md#uninstall">インストールとアンインストール</a> の「アンインストール」にあります。</p></section>
 <footer>料金と登録の手順は 2026 年 12 月 31 日に Cloudflare の公式ページで確かめました。画面は変わることがあります。</footer>
 </main></body></html>
