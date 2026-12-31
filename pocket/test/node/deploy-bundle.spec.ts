@@ -89,8 +89,8 @@ afterEach(async () => {
 function manifestInput(files: BundleFiles, bundledPackages: BundledPackage[] = []) {
   return {
     version: "1.2.3",
-    wranglerVersion: "4.127.1",
-    nodeMinimum: "22.0.0",
+    wranglerVersion: "4.177.0",
+    nodeMinimum: "22.19.0",
     bundledPackages,
     files,
   };
@@ -193,10 +193,10 @@ describe("deploy manifest", () => {
     "version": "1.2.3"
   },
   "wrangler": {
-    "version": "4.127.1"
+    "version": "4.177.0"
   },
   "node": {
-    "minimum": "22.0.0"
+    "minimum": "22.19.0"
   },
   "entry": "index.js",
   "config": "wrangler.jsonc",
@@ -241,8 +241,8 @@ describe("deploy manifest", () => {
   });
 
   it("reads the minimum Node.js version only from a plain lower bound", () => {
-    expect(minimumNodeVersion(">=22.0.0")).toBe("22.0.0");
-    for (const value of [">=22", "^22.0.0", ">=22.0.0 <25", undefined]) expect(() => minimumNodeVersion(value)).toThrow("engines.node");
+    expect(minimumNodeVersion(">=22.19.0")).toBe("22.19.0");
+    for (const value of [">=22", "^22.19.0", ">=22.19.0 <25", undefined]) expect(() => minimumNodeVersion(value)).toThrow("engines.node");
   });
 });
 
@@ -453,7 +453,7 @@ describe("bundle script", () => {
     expect([...files.keys()].sort()).toEqual(["LICENSE", "index.js", "manifest.json", "public/index.html", "wrangler.jsonc"]);
     const manifest = JSON.parse(text(files.get("manifest.json")));
     expect(manifest).not.toHaveProperty("source");
-    expect(manifest.wrangler.version).toBe("4.127.1");
+    expect(manifest.wrangler.version).toBe("4.177.0");
     expect(output.join("\n")).toContain(sha256(files.get("manifest.json")!));
     await runBundle(["--verify", join(out, "bunri-pocket-deploy-v1.2.3")], dependencies(root));
   });
@@ -1079,17 +1079,17 @@ process.stderr.write('[WARNING] local-secret-value\\n');`],
   it("requires the installed wrangler to match package.json and the verified bundle", async () => {
     const root = await repository();
     const { out } = await build(root);
-    await writeFile(join(root, "node_modules", "wrangler", "package.json"), JSON.stringify({ version: "4.128.0", engines: { node: ">=22.0.0" } }));
+    await writeFile(join(root, "node_modules", "wrangler", "package.json"), JSON.stringify({ version: "4.128.0", engines: { node: ">=22.19.0" } }));
     await expect(build(root)).rejects.toThrow("package.json の指定");
-    await expect(runBundle(["--verify", join(out, "bunri-pocket-deploy-v1.2.3")], dependencies(root))).rejects.toThrow("wrangler 4.127.1 用");
+    await expect(runBundle(["--verify", join(out, "bunri-pocket-deploy-v1.2.3")], dependencies(root))).rejects.toThrow("wrangler 4.177.0 用");
   });
 
   it("requires node.minimum to match the installed wrangler when verifying", async () => {
     const root = await repository();
     const directory = join((await build(root)).out, "bunri-pocket-deploy-v1.2.3");
     const path = join(directory, "manifest.json");
-    await writeFile(path, (await readFile(path, "utf8")).replace("22.0.0", "20.0.0"));
-    await expect(runBundle(["--verify", directory], dependencies(root))).rejects.toThrow("node.minimum は 20.0.0 ですが、wrangler 4.127.1 が求める下限は 22.0.0 です");
+    await writeFile(path, (await readFile(path, "utf8")).replace("22.19.0", "20.0.0"));
+    await expect(runBundle(["--verify", directory], dependencies(root))).rejects.toThrow("node.minimum は 20.0.0 ですが、wrangler 4.177.0 が求める下限は 22.19.0 です");
   });
 
   it("detects modified bundles, symbolic links, and empty directories when verifying", async () => {
@@ -1230,11 +1230,11 @@ async function repository(place = ""): Promise<string> {
   const files: Record<string, string> = {
     ".gitignore": "node_modules/\n.dev.vars\n",
     "LICENSE": "MIT License\n",
-    "package.json": JSON.stringify({ version: "1.2.3", devDependencies: { wrangler: "4.127.1" } }),
+    "package.json": JSON.stringify({ version: "1.2.3", devDependencies: { wrangler: "4.177.0" } }),
     "public/index.html": "<!doctype html>\n",
     "src/index.ts": "export default {};\n",
     "wrangler.jsonc": repositoryConfigText,
-    "node_modules/wrangler/package.json": JSON.stringify({ version: "4.127.1", engines: { node: ">=22.0.0" } }),
+    "node_modules/wrangler/package.json": JSON.stringify({ version: "4.177.0", engines: { node: ">=22.19.0" } }),
   };
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });

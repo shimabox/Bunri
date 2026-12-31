@@ -102,7 +102,7 @@ def test_a_first_installation_runs_to_the_end(world):
     saved = world.state()
     assert saved["stage"] == "connected" and saved["account_id"] == ACCOUNT and saved["origin"] == "installed"
     assert saved["url"] == world.pocket.url and saved["app_version"] == "0.5.1"
-    assert saved["last_version_id"] == "version-2" and saved["wrangler_version"] == "4.127.1"
+    assert saved["last_version_id"] == "version-2" and saved["wrangler_version"] == "4.177.0"
     assert saved["pending_update"] is None and saved["confirmed_url"] is None
     assert world.config() == {"schema_version": 1, "base_url": world.pocket.url, "token": world.deployment.auth["token"]}
     assert (world.pocket_dir / "deploy-connection-saved").read_bytes() == b""

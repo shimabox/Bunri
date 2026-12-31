@@ -47,3 +47,5 @@ Bunri の Release notes には、次を書きます。
 - `src/bunri/pocket/deploy/npm/` の `package.json` と `package-lock.json`
 
 版が違うと、Bunri のテストが失敗し、一式も取り込めません。`manifest.json` に wrangler の版が入るため、`make pocket-bundle` で一式も作り直します。
+
+2 つの `package.json` の `overrides` にある ws は、miniflare が固定する ws が 8.23.4 以上になったら、2 か所とも消します。
