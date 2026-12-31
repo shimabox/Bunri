@@ -795,6 +795,198 @@ def test_complete_is_not_repeated_forever(world):
     assert len(world.pocket.recorded("POST", "/api/v1/setup/complete")) == 3
 
 
+# What Cloudflare answers itself while a new address is not known everywhere.
+NEVER_ARRIVED = [
+    BARE_404,
+    (404, {}, b"<html>Not Found</html>"),
+    (404, {}, b"error code: 1042"),
+    (404, {}, b'{"error":{"code":404}}'),
+]
+
+
+def posted(world, path):
+    return world.pocket.recorded("POST", "/api/v1/" + path)
+
+
+def assert_no_secret(world, keys, error):
+    """Neither what was generated or typed, nor anything a request carried."""
+    secrets = {PASSWORD, *keys.values(), *world.deployment.secrets}
+    for request in world.pocket.requests:
+        secrets.update(json.loads(request.body).values() if request.body else ())
+        secrets.add((request.header("Cookie") or "").partition("=")[2])
+    secrets.discard("")
+    assert not any(value in str(error) for value in secrets)
+
+
+def local_names(error, function):
+    """The variables still alive where `error` passed through `function`."""
+    names, step = [], error.__traceback__
+    while step is not None:
+        if step.tb_frame.f_code.co_name == function:
+            names.append(set(step.tb_frame.f_locals))
+        step = step.tb_next
+    (found,) = names
+    return found
+
+
+def test_authorize_is_repeated_when_it_never_arrived(world):
+    keys, sleeps = install_only(world), []
+    world.deployment.script("POST", "setup/authorize", *NEVER_ARRIVED)
+    assert set_up(world, keys, sleeps) == world.deployment.auth["token"]
+    assert sleeps == [1.5] * 4
+    bodies = [request.body for request in posted(world, "setup/authorize")]
+    assert bodies == [json.dumps({"setup_token": keys.setup_token}, separators=(",", ":")).encode()] * 5
+
+
+@pytest.mark.parametrize("path", ["setup/authorize", "setup/complete"])
+def test_a_setup_that_never_arrives_stops_at_the_limit(world, path):
+    keys, sleeps = install_only(world), []
+    world.deployment.script("POST", path, *[BARE_404] * 200)
+    with pytest.raises(SetupError, match=r"\(HTTP 404\)") as stopped:
+        set_up(world, keys, sleeps)
+    assert stopped.value.kind == "pocket" and "もう一度実行してください" in str(stopped.value)
+    assert sleeps == [1.5] * 80  # 120 seconds
+    assert_no_secret(world, keys, stopped.value)
+    assert "derived_key" not in local_names(stopped.value, "run_setup")
+
+
+@pytest.mark.parametrize("path", ["setup/authorize", "setup/complete"])
+@pytest.mark.parametrize("code", ["NOT_FOUND", "SOMETHING"])
+def test_a_404_of_the_pocket_itself_is_not_repeated(world, path, code):
+    keys, sleeps = install_only(world), []
+    world.deployment.script("POST", path, (404, {}, error_envelope(code)))
+    with pytest.raises(SetupError) as stopped:
+        set_up(world, keys, sleeps)
+    assert stopped.value.kind == ("configured" if (path, code) == ("setup/complete", "NOT_FOUND") else "pocket")
+    assert sleeps == [] and len(posted(world, path)) == 1
+
+
+def test_complete_is_repeated_unchanged_when_it_never_arrived(world):
+    keys, sleeps = install_only(world), []
+    world.deployment.script("POST", "setup/complete", *NEVER_ARRIVED)
+    assert set_up(world, keys, sleeps) == world.deployment.auth["token"]
+    assert sleeps == [1.5] * 4 and len(posted(world, "setup/authorize")) == 1
+    requests = posted(world, "setup/complete")
+    assert len(requests) == 5 and requests[0].header("Cookie").startswith("bp_setup=")
+    assert len({(request.body, request.header("Cookie")) for request in requests}) == 1
+
+
+def test_a_repeated_complete_that_succeeds_after_the_limit_counts(world, clock):
+    keys = install_only(world)
+    world.deployment.script("POST", "setup/complete", BARE_404)
+    late(world, clock, "/setup/complete")
+    assert set_up(world, keys, []) == world.deployment.auth["token"]
+    assert clock.now == 121.0 and len(posted(world, "setup/complete")) == 2
+
+
+@pytest.mark.parametrize("before", [0, 1])
+def test_a_complete_without_an_answer_is_not_sent_again(world, monkeypatch, before):
+    keys, sleeps, calls = install_only(world), [], []
+
+    def complete(_client, _derived_key):
+        calls.append(None)
+        if len(calls) <= before:
+            return reply(404)
+        raise TimeoutError
+
+    monkeypatch.setattr(SetupClient, "complete", complete)
+    with pytest.raises(SetupError) as stopped:
+        set_up(world, keys, sleeps)
+    assert stopped.value.kind == "response_lost"
+    assert len(calls) == before + 1 and sleeps == [1.5] * before
+    assert "derived_key" not in local_names(stopped.value, "run_setup")
+
+
+def test_a_complete_that_never_arrived_does_not_use_up_an_authorization(world):
+    keys, sleeps = install_only(world), []
+    unauthenticated = (401, {}, error_envelope("UNAUTHENTICATED"))
+    world.deployment.script("POST", "setup/complete", *[BARE_404, unauthenticated] * 5)
+    with pytest.raises(SetupError, match="HTTP 401"):
+        set_up(world, keys, sleeps)
+    assert len(posted(world, "setup/authorize")) == 3 and len(posted(world, "setup/complete")) == 6
+    assert sleeps == [1.5] * 3
+
+
+@pytest.mark.parametrize("restarts", [1, 2])
+def test_completes_that_never_arrive_share_one_limit_across_authorizations(world, restarts):
+    keys, sleeps = install_only(world), []
+    unauthenticated = (401, {}, error_envelope("UNAUTHENTICATED"))
+    world.deployment.script("POST", "setup/complete", *[*[BARE_404] * 30, unauthenticated] * restarts, *[BARE_404] * 200)
+    with pytest.raises(SetupError, match=r"\(HTTP 404\)") as stopped:
+        set_up(world, keys, sleeps)
+    assert stopped.value.kind == "pocket" and "もう一度実行してください" in str(stopped.value)
+    assert sleeps == [1.5] * 80  # 120 seconds
+    assert len(posted(world, "setup/authorize")) == 1 + restarts
+
+
+def test_what_comes_before_the_first_complete_is_not_taken_from_its_limit(world, clock):
+    keys, sleeps, credential = install_only(world), [], ScriptedCredential()
+    credential.prepare("new")
+    world.deployment.script("POST", "setup/authorize", *[BARE_404] * 79)
+    world.deployment.script("POST", "setup/complete", *[BARE_404] * 80)
+
+    def derive(parameters):
+        clock.now += 60.0
+        return credential.derive(parameters)
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        clock.sleep(seconds)
+
+    token = run_setup(SetupClient(world.pocket.url), keys.setup_token, derive, sleep=sleep)
+    assert token == world.deployment.auth["token"]
+    assert sleeps == [1.5] * (79 + 80)
+
+
+SIGNING_IN = [("GET", "auth/params"), ("POST", "session"), ("POST", "upload-token/rotate")]
+
+
+def sign_in(world, sleeps):
+    credential = ScriptedCredential()
+    credential.prepare("current")
+    return issue_upload_token(SetupClient(world.pocket.url), credential.derive, sleep=sleeps.append)
+
+
+@pytest.mark.parametrize(("method", "path"), SIGNING_IN)
+def test_signing_in_again_is_repeated_when_it_never_arrived(world, method, path):
+    before, sleeps = set_up(world, install_only(world), []), []
+    throttled = (429, {"Retry-After": "7"}, error_envelope("RATE_LIMITED"))
+    world.deployment.script(method, path, *NEVER_ARRIVED, throttled)
+    assert sign_in(world, sleeps) == world.deployment.auth["token"] != before
+    assert sleeps == [1.5] * 4 + [7.5]
+    counts = [len(world.pocket.recorded(verb, "/api/v1/" + name)) for verb, name in SIGNING_IN]
+    assert counts == [6 if name == path else 1 for _verb, name in SIGNING_IN]
+
+
+@pytest.mark.parametrize(("method", "path"), SIGNING_IN)
+@pytest.mark.parametrize(
+    ("used", "repeated"), [([], 80), (["29"], 60)], ids=["the whole limit", "what another request left"]
+)
+def test_signing_in_again_that_never_arrives_stops_at_the_limit(world, method, path, used, repeated):
+    keys, sleeps = install_only(world), []
+    set_up(world, keys, [])
+    # The three requests share one limit: this wait comes out of it, too.
+    for seconds in used:
+        world.deployment.script("GET", "auth/params", (429, {"Retry-After": seconds}, error_envelope("RATE_LIMITED")))
+    world.deployment.script(method, path, *[BARE_404] * 200)
+    with pytest.raises(SetupError, match=r"\(HTTP 404\)") as stopped:
+        sign_in(world, sleeps)
+    assert stopped.value.kind == "pocket" and "もう一度実行してください" in str(stopped.value)
+    assert sleeps == [29.5] * len(used) + [1.5] * repeated and sum(sleeps) <= 120.0
+    assert_no_secret(world, keys, stopped.value)
+    assert "derived_key" not in local_names(stopped.value, "issue_upload_token")
+
+
+@pytest.mark.parametrize(("method", "path"), SIGNING_IN)
+def test_signing_in_again_stops_at_a_404_of_the_pocket_itself(world, method, path):
+    set_up(world, install_only(world), [])
+    sleeps = []
+    world.deployment.script(method, path, (404, {}, error_envelope("NOT_FOUND")))
+    with pytest.raises(SetupError, match="HTTP 404 NOT_FOUND"):
+        sign_in(world, sleeps)
+    assert sleeps == []
+
+
 def test_setup_requests_look_as_the_contract_says(world):
     keys = install_only(world)
     set_up(world, keys, [])

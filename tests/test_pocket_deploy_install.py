@@ -172,6 +172,29 @@ def test_the_login_is_removed_when_the_pocket_does_not_answer(world, monkeypatch
     world.assert_logged_out()
 
 
+@pytest.mark.parametrize("path", ["setup/authorize", "setup/complete"])
+def test_a_setup_request_that_never_arrived_does_not_stop_the_installation(world, path):
+    world.deployment.script("POST", path, *[(404, {}, b"")] * 3)
+    world.install()
+    assert world.state()["stage"] == "connected" and world.config()["token"] == world.deployment.auth["token"]
+    assert world.cloud.commands.count("secret bulk") == world.cloud.commands.count("deploy") == 1
+    assert len(world.pocket.recorded("POST", "/api/v1/" + path)) == 4
+
+
+@pytest.mark.parametrize("path", ["setup/authorize", "setup/complete"])
+def test_the_login_is_removed_when_the_setup_never_arrives(world, path):
+    world.deployment.script("POST", path, *[(404, {}, b"")] * 200)
+    with pytest.raises(DeployError, match="HTTP 404") as stopped:
+        world.install()
+    assert stopped.value.kind == "pocket" and "もう一度実行してください" in str(stopped.value)
+    assert world.cloud.commands[-1] == "logout" and world.state()["stage"] == "deployed"
+    world.assert_logged_out()
+
+    world.deployment.scripted.clear()
+    world.install()
+    assert world.state()["stage"] == "connected"
+
+
 ASKED = "Cloudflare に許可の取り消しを依頼し、このパソコンのログイン情報を消しました。"
 UNCONFIRMED = "このパソコンからは消しましたが、Cloudflare 側の取り消しは確かめられませんでした"
 
