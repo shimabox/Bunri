@@ -108,7 +108,7 @@ def install_intro(name: str, node_minimum: str, out: object) -> str:
             f"- 作るもの: Worker「{name}」と、R2 バケット「{name}」。",
             f"- Node.js {node_minimum} 以上が必要です。",
             "- 初回だけ、設置に使う wrangler を npm の registry(registry.npmjs.org)から取得します"
-            "(ダウンロード 約 58 MB、展開後 約 240 MB)。",
+            "(ダウンロード 約 65 MB、展開後 約 240 MB)。",
             PRICING,
             forced_stop(out),
         ]
@@ -131,7 +131,7 @@ def update_intro(name: str, current: str, target: str, out: object) -> str:
 
 
 TOOLS_DOWNLOAD = (
-    "設置に使う wrangler を取得します(初回だけ。ダウンロード 約 58 MB、展開後 約 240 MB)。"
+    "設置に使う wrangler を取得します(初回だけ。ダウンロード 約 65 MB、展開後 約 240 MB)。"
     "数分かかることがあります。"
 )
 

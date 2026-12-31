@@ -52,7 +52,7 @@ def test_deploy_explains_asks_and_installs(world, terminal):
     assert result.exit_code == 0, result.output
     for text in (
         "Bunri Pocket を、あなたの Cloudflare アカウントに設置します。", "上限はありません", "Worker「bunri-pocket」",
-        "Node.js 22.0.0 以上", "約 58 MB", "約 240 MB", "npm の registry", "developers.cloudflare.com/r2/pricing",
+        "Node.js 22.19.0 以上", "約 65 MB", "約 240 MB", "npm の registry", "developers.cloudflare.com/r2/pricing",
         "developers.cloudflare.com/workers/platform/pricing", "bunri pocket deploy-status", "設置を始めますか",
         "https://dash.example.invalid/device", "ABCD-EFGH", "制限時間は 5 分", world.pocket.url,
         str(world.pocket_dir / "config.json"), "平文で保存", "ログイン情報を消しました", "bunri pocket sync",
@@ -360,8 +360,8 @@ def test_accounts_are_listed_and_one_can_be_chosen(world, terminal):
 @pytest.mark.parametrize(
     ("change", "text"),
     [
-        ({"node_version": "v18.0.0"}, "Node.js 22.0.0 以上が必要です"),
-        ({"npm": {"mode": "fail", "version": "4.127.1"}}, "wrangler を取得できませんでした"),
+        ({"node_version": "v18.0.0"}, "Node.js 22.19.0 以上が必要です"),
+        ({"npm": {"mode": "fail", "version": "4.177.0"}}, "wrangler を取得できませんでした"),
         ({"npm": {"mode": "ok", "version": "4.127.0"}}, "wrangler の版が、想定と違います"),
     ],
 )
