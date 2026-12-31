@@ -2,7 +2,9 @@
 
 Right after a deploy the previous version can still answer for a while, so no
 single response is ever taken as the state of a Pocket: a reading only counts
-once it has come back several times in a row.
+once it has come back several times in a row. Even after that, Cloudflare can
+answer in place of the Pocket until the new address is known everywhere; such
+a request is sent again (`_never_arrived`).
 """
 
 from __future__ import annotations
@@ -53,8 +55,8 @@ _KNOWN_CODES = frozenset(
 
 T = TypeVar("T")
 Sleep = Callable[[float], None]
-# "waiting" covers what a deploy still settling looks like: a 404 without a
-# body, no connection, or an answer that is not a Pocket's.
+# "waiting" covers what a deploy still settling looks like: a 404 that names no
+# error, no connection, or an answer that is not a Pocket's.
 SetupStatus = Literal["required", "configured", "unavailable", "waiting"]
 Exposure = Literal["open", "stopped", "unknown"]
 
@@ -298,6 +300,15 @@ def settled_exposure(client: SetupClient, *, sleep: Sleep) -> Exposure:
 # -- the first setup and signing in ----------------------------------------
 
 
+def _never_arrived(response: Response) -> bool:
+    """Whether Cloudflare answered in place of the Pocket.
+
+    A Pocket names an error in every 404 of its own. One that names none means
+    that nothing was applied, so even a request that writes can be sent again.
+    """
+    return response.status == 404 and response.code is None
+
+
 def _unexpected(what: str, response: Response) -> SetupError:
     return SetupError("pocket", f"Bunri Pocket の{what}に失敗しました({response.label()})。{RETRY}")
 
@@ -355,6 +366,8 @@ def _authorize(client: SetupClient, setup_token: str, sleep: Sleep) -> KdfParame
             seconds = STALE_TOKEN_WAIT_SECONDS
         elif response.status == 429 and response.code in ("LOGIN_THROTTLED", "RATE_LIMITED"):
             seconds = _throttle_wait(response)
+        elif _never_arrived(response):
+            seconds = STATUS_INTERVAL_SECONDS
         else:
             raise _unexpected("初回設定", response)
         seen = f"({response.label()})"
@@ -375,11 +388,20 @@ def run_setup(
     Raises kind "configured" when the Pocket says it is already set up, and
     "response_lost" when it is unknown whether the setup was applied.
     """
+    waiter: Waiter | None = None
     for attempt in range(COMPLETE_RETRIES + 1):
         # The salt is new for every authorization, so the key is, too.
         derived_key = derive(_authorize(client, setup_token, sleep))
         try:
+            # One limit for every attempt. It starts here, not earlier, so that
+            # the first authorization takes nothing from it.
+            if waiter is None:
+                waiter = Waiter(AUTHORIZE_LIMIT_SECONDS, sleep)
+            # Only the sleeps are limited: a late success must still count,
+            # because the setup is then done and its token is in the answer.
             response = client.complete(derived_key)
+            while _never_arrived(response) and waiter.wait(STATUS_INTERVAL_SECONDS):
+                response = client.complete(derived_key)
         except OSError:
             raise SetupError("response_lost", "初回設定の応答を受け取れませんでした。") from None
         finally:
@@ -407,18 +429,24 @@ def issue_upload_token(
     waiter = Waiter(AUTHORIZE_LIMIT_SECONDS, sleep)
 
     def call(send: Callable[[float], Response], wanted: int) -> Response:
+        seen = ""
         while True:
             try:
                 response = waiter.read(send)
             except OSError:
                 raise _unreachable("接続のやり直し") from None
             if response is None:
-                raise SetupError("pocket", f"Bunri Pocket の接続のやり直しが、時間内に終わりませんでした。少し待ってから、{RETRY}")
+                raise SetupError("pocket", f"Bunri Pocket の接続のやり直しが、時間内に終わりませんでした{seen}。少し待ってから、{RETRY}")
             if response.status == wanted:
                 return response
-            if response.status == 429 and waiter.wait(_throttle_wait(response)):
-                continue
-            return response
+            if response.status == 429:
+                seconds, seen = _throttle_wait(response), ""
+            elif _never_arrived(response):
+                seconds, seen = STATUS_INTERVAL_SECONDS, f"({response.label()})"
+            else:
+                return response
+            if not waiter.wait(seconds):
+                return response
 
     parameters = call(client.auth_params, 200)
     if parameters.status != 200:
