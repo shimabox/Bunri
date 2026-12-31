@@ -105,12 +105,13 @@ export async function completeSetup(request: Request, env: Env, store: ObjectSto
 
   const parsed = await exactJson(request, "derived_key");
   if (parsed instanceof Response) return parsed;
-  let derivedKey: Uint8Array;
+  let derivedKey: Uint8Array | undefined;
   try {
     derivedKey = decodeBase64Url(parsed, 32);
     decodeBase64Url(env.PASSWORD_PEPPER, 32);
     decodeBase64Url(env.SESSION_HMAC_KEY, 32);
   } catch {
+    derivedKey?.fill(0);
     return errorResponse("AUTH_UNAVAILABLE", { headers: { "Set-Cookie": clearSetupCookie() } });
   }
 

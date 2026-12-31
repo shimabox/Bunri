@@ -63,7 +63,9 @@ export async function verifyPasswordProof(
     return errorResponse("BAD_REQUEST");
   }
 
-  return concludePasswordProof(env, store, auth, derived, preconditions);
+  // Awaited here, so the key is zeroed only after the proof has used it.
+  try { return await concludePasswordProof(env, store, auth, derived, preconditions); }
+  finally { derived.fill(0); }
 }
 
 // Everything that is decided before the body is read: the rate limiter, the JSON headers, and the throttle wait.
@@ -97,7 +99,7 @@ export async function checkPasswordProofPreconditions(
 }
 
 // Reserves the attempt, compares the derived key with the stored MAC, and commits the outcome once.
-// A successful result carries the MAC of the derived key; the caller zeroes it after use.
+// The caller zeroes the derived key. A successful result carries its MAC, which the caller also zeroes after use.
 export async function concludePasswordProof(
   env: Env,
   store: ObjectStore,
@@ -113,12 +115,13 @@ export async function concludePasswordProof(
     return errorResponse("STORAGE_UNAVAILABLE");
   }
 
-  let mac: Uint8Array;
+  let mac: Uint8Array | undefined;
   let valid = false;
   try {
     mac = await hmacSha256(decodeBase64Url(env.PASSWORD_PEPPER), derived);
     valid = constantTimeEqual(mac, decodeBase64Url(auth.password_mac.digest, 32));
   } catch {
+    mac?.fill(0);
     return errorResponse("AUTH_UNAVAILABLE");
   }
   try { await commitReservedAttempt(store, valid, reservation); }
