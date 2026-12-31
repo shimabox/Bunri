@@ -121,11 +121,20 @@ def _repository_paths(source: str) -> set[str]:
     return found - {""}
 
 
-# The test modules of these four skip themselves in the image
+# The test modules of the first four skip themselves in the image
 # (skip_module_without): .dockerignore leaves the Dockerfile out, setup.sh
 # sets up a host, the Makefile holds shortcuts for a checkout, and docs is
-# only read by people.
-_NOT_IN_THE_DEV_IMAGE = {"Dockerfile", "Makefile", "docs", "setup.sh"}
+# only read by people. The rest is read only by tests/test_guard_repo_files.py,
+# which skips for the Makefile.
+_NOT_IN_THE_DEV_IMAGE = {
+    "Dockerfile",
+    "Makefile",
+    "docs",
+    "setup.sh",
+    ".github/workflows",
+    "pocket/public",
+    "pocket/package-lock.json",
+}
 
 
 def test_repository_paths_are_found_however_the_root_is_written():

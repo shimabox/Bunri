@@ -2863,16 +2863,26 @@ def settings(tmp_path, monkeypatch):
         yield holder
 
 
+# Every route of the settings that changes something.
+_SETTINGS_ENDPOINTS = {
+    "connect": ("POST", "/api/pocket/connect"),
+    "password-reset": ("POST", "/api/pocket/password-reset"),
+    "disconnect": ("DELETE", "/api/pocket/connection"),
+}
+_BODY_ENDPOINTS = ["connect", "password-reset"]
+
+
 def _settings_request(settings, endpoint: str, *, headers: dict, fingerprint: str | None = None, content: bytes | None = None):
+    method, path = _SETTINGS_ENDPOINTS[endpoint]
     if endpoint == "connect":
         body = content if content is not None else json.dumps({"url": _OTHER_SHELF_URL, "token": OTHER_POCKET_TOKEN}).encode()
-        return settings.client.post("/api/pocket/connect", content=body, headers=headers)
+        return settings.client.request(method, path, content=body, headers=headers)
     query = f"?pocket_fingerprint={fingerprint}" if fingerprint is not None else ""
     if endpoint == "password-reset":
         body = content if content is not None else json.dumps(_reset_document()).encode()
-        return settings.client.post(f"/api/pocket/password-reset{query}", content=body, headers=headers)
+        return settings.client.request(method, f"{path}{query}", content=body, headers=headers)
     assert endpoint == "disconnect"
-    return settings.client.delete(f"/api/pocket/connection{query}", headers=headers)
+    return settings.client.request(method, f"{path}{query}", headers=headers)
 
 
 def _assert_no_pocket_secrets(response) -> None:
@@ -2891,8 +2901,27 @@ def _assert_no_pocket_secrets(response) -> None:
     assert "127.0.0.1:" not in text
 
 
-_SETTINGS_ENDPOINTS = ["connect", "password-reset", "disconnect"]
-_BODY_ENDPOINTS = ["connect", "password-reset"]
+def _changing_settings_routes(app) -> list[tuple[str, str]]:
+    """The routes of the settings module for anything but a read."""
+    return sorted(
+        (method, route.path)
+        for route in app.routes
+        if getattr(getattr(route, "endpoint", None), "__module__", None) == "bunri.web.pocket_settings"
+        for method in (getattr(route, "methods", None) or {"any"}) - {"GET", "HEAD", "OPTIONS"}
+    )
+
+
+def test_the_settings_endpoints_are_all_that_change_something(settings):
+    """A route missing from the list would not be sent the requests below."""
+    app = settings.client.app
+    assert _changing_settings_routes(app) == sorted(_SETTINGS_ENDPOINTS.values())
+
+    def added() -> dict:
+        return {}
+
+    added.__module__ = "bunri.web.pocket_settings"
+    app.add_api_route("/api/pocket/added", added, methods=["GET", "PUT"])
+    assert set(_changing_settings_routes(app)) - set(_SETTINGS_ENDPOINTS.values()) == {("PUT", "/api/pocket/added")}
 
 
 @pytest.mark.parametrize("endpoint", _SETTINGS_ENDPOINTS)
