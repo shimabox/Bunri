@@ -119,15 +119,10 @@ jobs:
       - name: Run tests
         run: npm test
 
-      # Builds the deploy bundle from this checkout and applies every check to
-      # it. The hash lets a build made elsewhere be compared with this one.
-      - name: Build and check the deploy bundle
-        run: |
-          npm run bundle:deploy -- --out "$RUNNER_TEMP/deploy-bundle"
-          # Not piped into anything: the default shell has no pipefail, so a
-          # failing sha256sum would go unnoticed.
-          sha256=$(sha256sum "$RUNNER_TEMP"/deploy-bundle/bunri-pocket-deploy-v*/manifest.json)
-          echo "manifest.json of the deploy bundle, SHA-256: \`${sha256%% *}\`" >> "$GITHUB_STEP_SUMMARY"
+      # Builds the deploy bundle from this checkout, applies every check to it
+      # and compares it with the committed one, byte for byte.
+      - name: Check the committed deploy bundle
+        run: npm run bundle:deploy -- --check ../src/bunri/pocket/bundle
 
       - name: Check that a changed bundle has a higher version
         env:

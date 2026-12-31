@@ -103,6 +103,32 @@ def test_setup_repeated_run_uses_locked_sync_without_installing_tools(tmp_path: 
 
 
 @_POSIX_ONLY
+def test_setup_asks_for_a_new_terminal_only_after_installing_uv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bin_dir = _isolated_bin(tmp_path)
+    log_path = tmp_path / "uv.log"
+    _fake_ffmpeg(bin_dir)
+    # Where the installer puts uv, which the PATH of this terminal lacks.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    installed = tmp_path / "home" / ".local" / "bin"
+    installed.mkdir(parents=True)
+    _fake_uv(installed)
+    (bin_dir / "sh").symlink_to("/bin/sh")
+    _write_command(bin_dir, "curl", "echo :")
+    notice = "ターミナルを開き直してから、このフォルダに移動して make web を実行してください"
+
+    first = _run_setup(bin_dir, log_path, stdin="y\n")
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert notice in first.stdout.splitlines()[-1]
+
+    _fake_uv(bin_dir)
+    again = _run_setup(bin_dir, log_path)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert notice not in again.stdout
+
+
+@_POSIX_ONLY
 def test_setup_declining_missing_uv_stops_before_other_changes(tmp_path: Path) -> None:
     bin_dir = _isolated_bin(tmp_path)
     log_path = tmp_path / "uv.log"

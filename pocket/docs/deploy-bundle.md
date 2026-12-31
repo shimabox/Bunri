@@ -14,7 +14,7 @@
 | `public/` | PWA のファイル。Git が追跡しているものだけ |
 | `wrangler.jsonc` | 設置用 config |
 | `LICENSE` | Bunri Pocket のライセンス |
-| `manifest.json` | 版と、全ファイルの SHA-256 と大きさ |
+| `manifest.json` | バージョンと、全ファイルの SHA-256 と大きさ |
 
 これ以外のファイル、symlink、空のディレクトリは含みません。`public/` の中でも、次のものは含みません。
 
@@ -31,7 +31,7 @@
 | `schema_version` | 数値 | `1` |
 | `app.name` | 文字列 | `bunri-pocket` |
 | `app.version` | 文字列 | `package.json` の `version`(`X.Y.Z`) |
-| `wrangler.version` | 文字列 | 一式を作り、dry-run で確かめた wrangler の版 |
+| `wrangler.version` | 文字列 | 一式を作り、dry-run で確かめた wrangler のバージョン |
 | `node.minimum` | 文字列 | その wrangler が求める Node.js の下限 |
 | `entry` | 文字列 | `index.js` |
 | `config` | 文字列 | `wrangler.jsonc` |
@@ -201,12 +201,10 @@ Git の操作は、スクリプトを置いたリポジトリだけを対象に�
 
 wrangler の出力は、設定の値を含むことがあるため、成功しても失敗しても表示しません。同じ理由で、wrangler にログのファイルも書かせません(`WRANGLER_WRITE_LOGS=false`)。dry-run が通らなかったときに表示するのは、どの段階か(Worker 本体のビルド、または一式の写しでの dry-run)、終了コード、満たさなかった検査項目だけです。原因を調べるときは、`npx wrangler deploy --dry-run` を手で実行して出力を確かめます。一式を調べるときは、一式に `.wrangler/` が書かれないよう、写しを作ってその中で実行します。
 
-`index.js` に第三者のパッケージを含める変更では、ライセンスを確かめたうえで、`scripts/lib/deploy-bundle.ts` の `ALLOWED_BUNDLED_PACKAGES` に名前・版・ライセンスを足します。足すまで一式は作れません。
+`index.js` に第三者のパッケージを含める変更では、ライセンスを確かめたうえで、`scripts/lib/deploy-bundle.ts` の `ALLOWED_BUNDLED_PACKAGES` に名前・バージョン・ライセンスを足します。足すまで一式は作れません。
 
 ### CI での確認
 
-CI は、`pocket/` などが変わったときに、clean な checkout から一式を作り、上の検査をすべて行います。`manifest.json` の SHA-256 を実行結果の Summary に出すため、別の環境で作った一式と同じかを確かめられます。
+CI は、`pocket/` や一式などが変わったときに、clean な checkout で `--check` を実行します。一式を作り直して上の検査をすべて行い、`src/bunri/pocket/bundle/` に入っている一式が、今のソースから作ったものとバイト単位で同じことを確かめます。違えば失敗します。
 
-一式が Bunri に入った後は、`--check` で、入っている一式が今のソースから作ったものと同じことを確かめます。`src/bunri/pocket/bundle/` に一式はまだ入っていないため、今は作成と検査だけを行います。
-
-一式のファイルが変わったときに版も上がっていることは、`scripts/check_pocket_bundle_version.py` で確かめます([Pocket の版の上げ方](releasing.md))。
+一式のファイルが変わったときにバージョンも上がっていることは、`scripts/check_pocket_bundle_version.py` で確かめます([Pocket のバージョンの上げ方](releasing.md))。

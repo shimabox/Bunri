@@ -35,7 +35,7 @@ class ConnectResult:
 def _pocket_failure(exc: BaseException) -> str:
     if isinstance(exc, PocketHTTPError):
         messages = {
-            401: "upload token が違います。Bunri Pocket の設定画面で確認してください。",
+            401: "upload token が違います。分からないときは、Bunri Pocket の設定画面で再発行してください。",
             404: "接続先に Bunri Pocket の API が見つかりません。URL を確認してください。",
         }
         return messages.get(exc.status, f"Bunri Pocket との通信に失敗しました(HTTP {exc.status})。")

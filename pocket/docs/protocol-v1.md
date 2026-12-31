@@ -6,7 +6,7 @@
 
 manifest の minor の履歴は次のとおりです。Worker は検証を minor に依存させず、`1.x` のどの文書にも同じ規則を適用します。
 
-- `1.0`: 最初の版
+- `1.0`: 最初のバージョン
 - `1.1`: instrument の任意フィールド `pan_split` と stem role `left` / `right` を追加する（「定位分割（L のみ / R のみ）」の節を参照）。これらを書く producer は manifest の `schema_version` を `"1.1"` にする
 
 ## R2 のキー配置
@@ -358,7 +358,7 @@ prefix は `/api/v1/` です。未知の route は 404 を返します。既知�
 | `GET, HEAD, PUT /api/v1/upload/manifest/:songId` | Bearer | 200, 201 |
 | `GET, HEAD, PUT /api/v1/upload/library` | Bearer | 200, 201 |
 
-`GET /api/v1/version` は有効な session Cookie を要求し、`package.json` を正本とする稼働版を `{"schema_version":1,"version":"X.Y.Z"}` の JSON object で返します。成功応答は `Content-Type: application/json; charset=utf-8` と `Cache-Control: no-store` を持ちます。Cookie の欠落または不正は401 `UNAUTHENTICATED`、auth 設定の不在または不正は503 `AUTH_UNAVAILABLE` です。GET 以外は405 `METHOD_NOT_ALLOWED` と `Allow: GET` を返します。
+`GET /api/v1/version` は有効な session Cookie を要求し、`package.json` を正本とする稼働中のバージョンを `{"schema_version":1,"version":"X.Y.Z"}` の JSON object で返します。成功応答は `Content-Type: application/json; charset=utf-8` と `Cache-Control: no-store` を持ちます。Cookie の欠落または不正は401 `UNAUTHENTICATED`、auth 設定の不在または不正は503 `AUTH_UNAVAILABLE` です。GET 以外は405 `METHOD_NOT_ALLOWED` と `Allow: GET` を返します。
 
 login と upload token 再発行の JSON には `Content-Type: application/json`、same-origin の `Origin`、4096 byte 以下の正の10進数 `Content-Length` が必要で、正確に `derived_key` だけを含みます。ブラウザは平文 password を送らず、公開 KDF parameter から導出した derived key のみを送信します。error には 400、401、403、411、413、415、429、503 が含まれます。length の欠落は 411、不正または正でない値は 400、4096 を超える値は body を読まずに 413 を返します。body reader は最大4097 byte を読み取り、宣言した length より実際の body が大きい場合も 413 を返します。JSON upload は最大1,048,576 byte です。media upload は最大94,371,840 byte で、正確な `audio/mpeg`、正の10進数 Content-Length、小文字16進数の `X-Bunri-Content-SHA256` が必要です。body は expected R2 checksum とともに storage へ直接 stream します。新規 media は 201、置換は 200 を返します。どちらの PUT 成功応答も body は空で、`Content-Length: 0`、`ETag`、`X-Bunri-Content-SHA256` を返します。保存内容の digest 検証には `Content-Length` ではなく `X-Bunri-Content-SHA256` を使用します。422 `CONTENT_MISMATCH` を返した media PUT は既存 object の内容・メタデータを変えず、新規 object を作りません。保存後の整合性異常（503）はこの保証の対象外です。media HEAD の `Content-Length` は従来どおり保存メディアの byte 数を表します。
 
@@ -382,7 +382,7 @@ cleanup は `tracks/<song-id>/` の先頭ページを delimiter なし・cursor 
 
 tombstone、削除履歴、upload 側の削除済み検査は持ちません。並行 sync では最後に成功した library CAS が可視性を決めます。sync の library CAS が先なら delete が最新 library を再読込して対象曲を除外し、delete が先なら古い ETag による sync の library PUT は412になります。正式な復元としての再 sync は DELETE の204応答を確認してから開始します。DELETE の実行と並行して sync が走った場合の結果は未定義であり、sync が最新 library を取得して曲を再追加した後に cleanup が実体を削除すると、library に曲が載ったまま media と manifest が存在しない状態になり得ます。この状態は、再度 DELETE して library から曲を除外し prefix を空にするか、再 sync して実体を再 upload することで収束します。削除した曲を Bunri から再 sync して Bunri Pocket へ戻すことを正式な復元手段とします。prefix の最終空確認後に並行 upload が到着する競合窓は残るため、線形化された永久削除は保証しません。並行処理の停止後に DELETE を再実行すれば cleanup は収束します。
 
-capabilities は API と schema の major 1、最新の document version（manifest は 1.1、library は 1.0）、両方の limit、`audio/mpeg`、SHA-256、conditional JSON update、追加機能、稼働中の版を通知します。
+capabilities は API と schema の major 1、最新の document version（manifest は 1.1、library は 1.0）、両方の limit、`audio/mpeg`、SHA-256、conditional JSON update、追加機能、稼働中のバージョンを通知します。
 
 ```json
 {
@@ -399,7 +399,7 @@ capabilities は API と schema の major 1、最新の document version（manif
 
 `features.password_reset === true` は、`POST /api/v1/password/reset` による閲覧パスワードの再設定を受け付けることを表します。値は真偽値で、KDF の固定値は含みません。クライアントはこの値が `true` のときだけ再設定を送ります。このキーが無い 0.3.x 以前の Bunri Pocket は未対応として扱い、利用者へ Bunri Pocket の更新を案内します。判定を誤って送っても、古い Worker は未知の route として 404 `NOT_FOUND` を返し、何も変わりません。`features` へのキーの追加は接続判定に使う `api.major`、`schemas`、`limits` を変えないため、このキーを読まないクライアントは従来どおり接続できます。
 
-`app.version` は、稼働中の Bunri Pocket の版です。`package.json` の `version` と同じ `X.Y.Z` の文字列で、Cookie で読む `GET /api/v1/version` の `version` と同じ値です。upload token を持つクライアントが、Cookie なしで稼働中の版を知るために使います。このキーが無い 0.6.x 以前の Bunri Pocket は、版を通知しません。クライアントは `app.version` を接続判定に使わず、機能の有無は `features` で判定します。`app` の追加は `api.major`、`schemas`、`limits`、`media`、`features` を変えないため、このキーを読まないクライアントは従来どおり接続できます。
+`app.version` は、稼働中の Bunri Pocket のバージョンです。`package.json` の `version` と同じ `X.Y.Z` の文字列で、Cookie で読む `GET /api/v1/version` の `version` と同じ値です。upload token を持つクライアントが、Cookie なしで稼働中のバージョンを知るために使います。このキーが無い 0.6.x 以前の Bunri Pocket は、バージョンを通知しません。クライアントは `app.version` を接続判定に使わず、機能の有無は `features` で判定します。`app` の追加は `api.major`、`schemas`、`limits`、`media`、`features` を変えないため、このキーを読まないクライアントは従来どおり接続できます。
 
 JSON PUT では、作成時に `If-None-Match: *`、置換時に現在の strong `If-Match` ETag が必要です。condition の欠落は 428、古いまたは矛盾した condition は 412、不正または weak な ETag は 400 を返します。conditional creation は R2 の non-existence condition を使用します。対象の R2 実装がこれを提供できない場合、新規 manifest/library の作成に限って、単一 writer の `head` 後に unconditional put を行う fallback を使用できます。これには小さな競合期間があります。既存の update と throttle CAS では fallback を使用しません。
 

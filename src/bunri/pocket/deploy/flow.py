@@ -1033,12 +1033,12 @@ class _Update(_Operation):
         if running is None:
             raise DeployError(
                 "unreadable",
-                "稼働中の Bunri Pocket の版を読み取れませんでした。接続できるか、upload token が有効かを確かめてから、もう一度実行してください。",
+                "稼働中の Bunri Pocket のバージョンを読み取れませんでした。接続できるか、upload token が有効かを確かめてから、もう一度実行してください。",
             )
         if version_key(running) > version_key(target):
             raise DeployError(
                 "newer",
-                f"稼働中の Bunri Pocket({running})のほうが、この Bunri が持つ版({target})より新しいため、止めました。Bunri を更新してください。",
+                f"稼働中の Bunri Pocket({running})のほうが、この Bunri が持つバージョン({target})より新しいため、止めました。Bunri を更新してください。",
             )
         pending = self.state.pending_update is not None
         if running == target and not pending:
@@ -1128,7 +1128,7 @@ class _Update(_Operation):
 
     def _confirm_switch(self) -> None:
         """Wait until the new version, and only that one, keeps answering."""
-        self.ui.say("新しい版に切り替わるのを待っています(最長 2 分)。")
+        self.ui.say("新しいバージョンに切り替わるのを待っています(最長 2 分)。")
         client = self.setup_client(self.connection.base_url)
         waiter = Waiter(setup_client.VERSION_LIMIT_SECONDS, self.sleep)
         matched = unconfigured = 0
@@ -1150,7 +1150,7 @@ class _Update(_Operation):
             if not waiter.wait(setup_client.VERSION_INTERVAL_SECONDS):
                 raise DeployError(
                     "not_switched",
-                    "deploy は終わりましたが、新しい版への切り替わりを確かめられませんでした。もう一度実行すると、確かめ直します。"
+                    "deploy は終わりましたが、新しいバージョンへの切り替わりを確かめられませんでした。もう一度実行すると、確かめ直します。"
                     f"独自ドメインだけで公開している場合は、`{messages.command('connect <Pocket URL>', self.out)}` で"
                     "接続先をその URL に変えてから実行してください。",
                 )
@@ -1188,14 +1188,14 @@ def _describe(out: Path, say: Callable[[str], None]) -> None:
     state = read_state(out)
     if state is None:
         say("設置: なし(この出力先に、Bunri が設置した記録はありません)")
-        say(f"この Bunri が持つ版: {shipped}")
+        say(f"この Bunri が持つバージョン: {shipped}")
         return
     unfinished = f"設置: 途中(`{messages.command('deploy', out)}` で続きから進みます)"
     say("設置: 済み" if state.stage == "connected" else unfinished)
     # A record that says nothing was made yet does not decide the name.
     say(f"名前: {state.worker_name if state.reached('bucket_creating') else '未定'}")
     say(f"URL: {plain(state.url) if state.url is not None else '未定'}")
-    say(f"この Bunri が持つ版: {shipped}")
+    say(f"この Bunri が持つバージョン: {shipped}")
     try:
         connection = read_config(out)
     except (OSError, ValueError):
@@ -1208,7 +1208,7 @@ def _describe(out: Path, say: Callable[[str], None]) -> None:
         say(f"接続先が、設置したときの URL と違います: {plain(connection.base_url)}")
         return
     running = _running_version(connection)
-    say(f"稼働中の版: {running or '読み取れません'}")
+    say(f"稼働中のバージョン: {running or '読み取れません'}")
     update_command = messages.command("update", out)
     if state.pending_update is not None:
         say(f"更新: 途中(`{update_command}` で確かめ直せます)")

@@ -176,10 +176,10 @@ def _parse_manifest(root: Path, raw: bytes, wrangler_version: str, node_minimum:
     _require(is_version(app["version"]), "app.version")
     _require(is_version(wrangler["version"]), "wrangler.version")
     if wrangler["version"] != wrangler_version:
-        raise BundleError("wrangler の版が、Bunri の lockfile の版と違います")
+        raise BundleError("wrangler のバージョンが、Bunri の lockfile のバージョンと違います")
     _require(is_version(node["minimum"]), "node.minimum")
     if node["minimum"] != node_minimum:
-        raise BundleError("Node.js の最低の版が、Bunri の lockfile にある wrangler の要件と違います")
+        raise BundleError("Node.js の最低バージョンが、Bunri の lockfile にある wrangler の要件と違います")
     _require(manifest["entry"] == ENTRY, "entry")
     _require(manifest["config"] == CONFIG, "config")
     _require(manifest["assets_dir"] == ASSETS_DIR, "assets_dir")

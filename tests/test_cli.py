@@ -885,7 +885,7 @@ def test_pocket_reset_password_rejects_bad_input_before_sending(tmp_path, monkey
         (403, "ORIGIN_MISMATCH", None, "Bunri Pocket が Origin の不一致として拒否しました。接続先 URL と Bunri Pocket の設定を確認してください。"),
         (404, "NOT_FOUND", None, "Bunri Pocket に再設定の経路がありません。Bunri Pocket を 0.4.0 以降へ更新するか、接続先 URL を確認してください。"),
         (422, "UNSUPPORTED_KDF", None, "この Bunri の鍵導出方式を Bunri Pocket が受け付けません。Bunri を更新してください。"),
-        (400, "INVALID_REQUEST", None, "Bunri Pocket が要求の形式を拒否しました(HTTP 400 INVALID_REQUEST)。Bunri と Bunri Pocket の版の組み合わせを確認してください。"),
+        (400, "INVALID_REQUEST", None, "Bunri Pocket が要求の形式を拒否しました(HTTP 400 INVALID_REQUEST)。Bunri と Bunri Pocket のバージョンの組み合わせを確認してください。"),
         (429, "RATE_LIMITED", "30", "Bunri Pocket が要求を制限しました。しばらく待って再実行してください。(目安: 30 秒後)"),
     ],
 )

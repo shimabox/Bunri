@@ -8,6 +8,8 @@ Bunri (分離, "separation") extracts a single instrument stem (guitar by defaul
 
 音源から特定の楽器パート(まずはギター)の stem を抽出し、練習用パッケージ(その楽器だけ / その楽器を抜いた伴奏 / 原曲 + オフラインで再生できる HTML プレイヤー)を生成するツールです。分離処理はお使いのマシン内で完結し、入力音源がそのまま外部へ送信されることはありません。利用者が CLI の `bunri pocket` または Web UI のアップロード操作を明示的に実行した場合だけ、分離後の MP3 と、既定では原曲を再エンコードした MP3 が、利用者自身の Pocket storage へ送信されます。CLI は `--no-original` で原曲 MP3 を除外でき、Web UI は常に原曲 MP3 を含めます。送信 MP3 は入力ファイルのタグを引き継がず、曲名だけを title に書きますが、Bunri Pocket の manifest には識別子として入力ファイルの SHA-1 が入ります。Web UI も localhost 内だけで動作します。
 
+初めての方は、画面の写真つきの[取扱説明書](https://shimabox.github.io/Bunri/)をご覧ください。Bunri の入れ方から、スマートフォンで聴く方法までを説明しています。
+
 ## クイックスタート
 
 対応 OS は Apple Silicon 搭載 Mac(macOS 14 以降)と Linux です。Intel Mac には対応していません。Windows の方は「[Windows で使う](#windows-で使う)」を見てください(WSL2 経由で使えます)。
@@ -21,7 +23,7 @@ Bunri (分離, "separation") extracts a single instrument stem (guitar by defaul
 
   ```bash
   sudo apt update
-  sudo apt install -y ffmpeg make git curl
+  sudo apt install -y ffmpeg make git curl build-essential
   ```
 
 Python は不要です(`make setup` が自動で用意します)。
@@ -32,6 +34,7 @@ git clone https://github.com/shimabox/Bunri.git
 cd Bunri
 
 # 2. セットアップ(uv / ffmpeg の確認と依存の導入。初回は数分)
+#    uv を新しく入れたときは、終わったらターミナルを開き直し、もう一度このフォルダに移動してから手順 3 へ
 make setup
 
 # 3. 起動 — ブラウザで画面が開くので、曲をドラッグ&ドロップするだけ
@@ -111,7 +114,7 @@ bunri-web --no-open         # 起動時のブラウザ自動オープンを無�
 | `song.guitar.player.html` | 練習プレイヤー | 上のトラックを切り替えながら A-B ループ・スロー再生。ダブルクリックで開ける |
 | `song.guitar.wav` / `song.guitar.backing.wav` / `song.guitar.left.wav` / `song.guitar.right.wav` | 上の mp3 と同じ音の無圧縮版 | DAW などで編集したいとき用。Web UI のダウンロード欄からも保存可能。練習だけなら不要(消しても OK) |
 
-L のみ / R のみは、ギターの定位(左右の位置)が 2 か所に分かれている曲でだけ作られます。L/R に分かれていない曲では作られず、プレイヤーの「L のみ」「R のみ」ボタンは押せない状態で理由が表示されます。L/R は、Bunri Pocket 0.3.0 以降に接続しているときだけ同期で送られます。それより前の版の Bunri Pocket には従来どおりの 3 ファイルだけを送り、同期の最後に更新を促す案内を表示します。
+L のみ / R のみは、ギターの定位(左右の位置)が 2 か所に分かれている曲でだけ作られます。L/R に分かれていない曲では作られず、プレイヤーの「L のみ」「R のみ」ボタンは押せない状態で理由が表示されます。L/R は、Bunri Pocket 0.3.0 以降に接続しているときだけ同期で送られます。それより前のバージョンの Bunri Pocket には従来どおりの 3 ファイルだけを送り、同期の最後に更新を促す案内を表示します。
 
 元の `song.m4a` はそのまま残ります(CLI は読むだけ。Web UI はアップロードした複製を `out/web/uploads/` に保存)。
 
@@ -189,7 +192,7 @@ bunri lr-split --all -o out     # 出力先の全パッケージ
 - 分離の実行と重なって、L/R が古い stem から作られた場合は `bunri lr-split '曲名' --force` で作り直せます。
 - Web UI で同じ曲を再アップロードしても、完了済みのパッケージは作り直されないため L/R は追加されません。このコマンドを使ってください。追加した L/R は Web UI のダウンロード欄にも表示されます。
 
-### プレイヤーを今の版で作り直す
+### プレイヤーを今のバージョンで作り直す
 
 練習プレイヤー(`曲名.guitar.player.html` など)はパッケージを作ったときに書き出される HTML なので、Bunri を更新してもそれまでに作ったプレイヤーは古いままです。Bunri を更新したあとにこのコマンドを使うと、既存パッケージのプレイヤーが新しいプレイヤーに置き換わります。
 
@@ -202,9 +205,30 @@ bunri player --all -o out     # 出力先の全パッケージ
 - パッケージ内の全ての抽出対象(ギター、ベースなど)のプレイヤーを書き直します。L/R ボタンは、記録済みの L/R の判定結果に合わせて表示されます。
 - L/R の音声を足すのは `bunri lr-split` です。L/R が無いパッケージに L/R を追加したい場合はそちらを使ってください。
 
+## Bunri Pocket を設置・更新する
+
+Bunri Pocket は、スマートフォンのブラウザーで練習音源を聴くための、利用者自身の Cloudflare アカウントで動かすアプリです。Bunri から設置と更新ができます。手順は[取扱説明書の「Bunri Pocket を用意する」](https://shimabox.github.io/Bunri/#install)で、画面の写真つきで説明しています。
+
+必要なもの:
+
+- Cloudflare のアカウント。R2 の有効化(支払い方法の登録が必要です)と、workers.dev のサブドメインの登録を済ませておきます
+- Node.js 22.19.0 以上(npm を含む)
+
+```bash
+uv run bunri pocket deploy -o out          # 設置する(Bunri との接続まで行います)
+uv run bunri pocket update -o out          # 設置した Bunri Pocket を更新する(先に Bunri を新しくします)
+uv run bunri pocket deploy-status -o out   # URL、バージョン、更新の有無を見る
+```
+
+`update` で更新できるのは、`bunri pocket deploy` で設置し、Bunri と接続している Bunri Pocket だけです。`-o` には、設置したときと同じ出力先を指定します。手動で設置した場合は、[pocket/README.md の「設置と更新」](pocket/README.md#設置と更新)を参照してください。
+
+費用は、Cloudflare から利用者に請求されます。無料の枠がありますが、R2 には使いすぎを自動で止める仕組みがありません。
+
+本体はこのリポジトリの `pocket/` にあり、詳しい使い方は [pocket/README.md](pocket/README.md) にまとめています。
+
 ## Bunri Pocket へ同期する
 
-利用者自身の Bunri Pocket に接続し、生成済みパッケージの MP3 を明示的に同期できます。Bunri Pocket は、スマートフォンのブラウザーで練習音源を聴くための、利用者自身の Cloudflare アカウントで動かすアプリです。本体はこのリポジトリの `pocket/` にあり、使い方は [pocket/README.md](pocket/README.md) にまとめています。
+利用者自身の Bunri Pocket に接続し、生成済みパッケージの MP3 を明示的に同期できます。`bunri pocket deploy` で設置した場合は接続まで済んでいるので、`connect` は要りません。
 
 ```bash
 bunri pocket connect https://your-pocket.example -o out
@@ -222,9 +246,9 @@ bunri pocket reset-password -o out
 
 `sync` の曲名は表示名の検索語ではなく、`out/` 直下の directory 名です。Bunri Pocket の manifest では入力ファイルの SHA-1 を曲の識別子に使いますが、送信する MP3 は入力ファイルのタグを引き継がず、曲名だけを title に書きます。`--no-original` は今回 original MP3 を新しく送らない指定であり、Pocket にある original を削除しません。Web UI のアップロードは常に original MP3 を含みます。upload token は `out/.pocket/config.json` に平文で保存され、接続先ごとに `-o` で分かれます。Pocket の https 接続は環境変数 `https_proxy` と `no_proxy` に従います。http 接続は loopback に限定して常に直接接続し、`http_proxy` は使いません。接続情報を消すには対象の `out/.pocket/config.json` を削除してください。Web UI の「Bunri Pocket の設定」の「接続を解除」でも解除できます。
 
-同期で送るのは、original(`--no-original` で除外可)、`<target>.mp3`、`<target>.backing.mp3` と、L/R がある曲では `<target>.left.mp3` / `<target>.right.mp3` です。L/R に分かれていない曲は、「分かれていない」という判定だけを送ります。L のみ / R のみを送れるのは、Bunri Pocket 0.3.0 以降に接続しているときだけです。それより前の版の Bunri Pocket には従来どおりの 3 ファイルだけを送り、同期の最後に「この Bunri Pocket は L のみ / R のみに未対応です。Bunri Pocket を更新して再同期すると送られます」と表示します。身元ファイルに L/R ありと記録されているのに L/R の mp3 が無い曲は同期せず、`bunri lr-split '曲名' --force -o out` での作り直しを案内します。
+同期で送るのは、original(`--no-original` で除外可)、`<target>.mp3`、`<target>.backing.mp3` と、L/R がある曲では `<target>.left.mp3` / `<target>.right.mp3` です。L/R に分かれていない曲は、「分かれていない」という判定だけを送ります。L のみ / R のみを送れるのは、Bunri Pocket 0.3.0 以降に接続しているときだけです。それより前のバージョンの Bunri Pocket には従来どおりの 3 ファイルだけを送り、同期の最後に「この Bunri Pocket は L のみ / R のみに未対応です。Bunri Pocket を更新して再同期すると送られます」と表示します。身元ファイルに L/R ありと記録されているのに L/R の mp3 が無い曲は同期せず、`bunri lr-split '曲名' --force -o out` での作り直しを案内します。
 
-古い版の Bunri Pocket へ同期した曲は、Bunri Pocket を更新した後に再同期すると L/R だけが追加で送られます。Web UI では、その曲が「差分あり」と表示されます。
+古いバージョンの Bunri Pocket へ同期した曲は、Bunri Pocket を更新した後に再同期すると L/R だけが追加で送られます。Web UI では、その曲が「差分あり」と表示されます。
 
 複数のマシンで Bunri を使い分けている場合、L のみ / R のみを同期した曲は v0.6.0 以前の Bunri から同期・状態確認できません(Bunri 側の検証で停止し、「Pocket の同期に失敗しました」と表示されます)。すべてのマシンの Bunri を更新してください。
 
@@ -313,10 +337,10 @@ wsl --install -d Ubuntu
 
 ```bash
 sudo apt update
-sudo apt install -y ffmpeg make git curl
+sudo apt install -y ffmpeg make git curl build-essential
 git clone https://github.com/shimabox/Bunri.git
 cd Bunri
-make setup
+make setup   # uv を新しく入れたときは、終わったらターミナルを開き直し、もう一度 Bunri のフォルダに移動してから次へ
 make web
 ```
 

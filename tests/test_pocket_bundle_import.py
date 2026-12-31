@@ -269,7 +269,7 @@ def test_a_bundle_for_another_default_name_is_refused(tmp_path, names):
         verify(root, sha256)
 
 
-NODE_REFUSED = "Node.js の最低の版が、Bunri の lockfile にある wrangler の要件と違います"
+NODE_REFUSED = "Node.js の最低バージョンが、Bunri の lockfile にある wrangler の要件と違います"
 
 
 @pytest.mark.parametrize("minimum", ["18.0.0", "21.9.9", "22.0.1", "24.0.0"])

@@ -119,7 +119,7 @@ def test_working_files_that_stay_after_an_update_are_reported_too(world, termina
         assert world.state()["app_version"] == "0.6.0" and world.state()["pending_update"] is None
         assert world.cloud.commands[-1] == "logout" and not world.login_dir.exists()
     result = run(world, "deploy-status")
-    assert result.exit_code == 0 and "稼働中の版: 0.6.0" in result.output
+    assert result.exit_code == 0 and "稼働中のバージョン: 0.6.0" in result.output
     world.assert_logged_out()
 
 
@@ -182,9 +182,11 @@ def test_a_bundle_that_is_not_a_directory_is_a_wrong_argument(world, terminal, c
     assert not world.out.exists()
 
 
-def test_the_help_marks_the_commands_as_experimental_and_hides_bundle():
+def test_the_help_lists_the_commands_and_hides_bundle():
     listing = CliRunner().invoke(cli.app, ["--help"], env=_ENV).output
-    assert listing.count("(試験的)") == 3
+    assert "試験的" not in listing
+    for command in ("deploy", "update", "deploy-status"):
+        assert command in listing.split()
     for command in ("deploy", "update"):
         output = CliRunner().invoke(cli.app, [command, "--help"], env=_ENV).output
         assert "--bundle" not in output and "--yes" in output
@@ -362,7 +364,7 @@ def test_accounts_are_listed_and_one_can_be_chosen(world, terminal):
     [
         ({"node_version": "v18.0.0"}, "Node.js 22.19.0 以上が必要です"),
         ({"npm": {"mode": "fail", "version": "4.177.0"}}, "wrangler を取得できませんでした"),
-        ({"npm": {"mode": "ok", "version": "4.127.0"}}, "wrangler の版が、想定と違います"),
+        ({"npm": {"mode": "ok", "version": "4.127.0"}}, "wrangler のバージョンが、想定と違います"),
     ],
 )
 def test_tool_problems_are_explained_before_logging_in(world, terminal, change, text):
@@ -468,7 +470,7 @@ def test_status_of_a_finished_installation(installed, monkeypatch):
     ship(installed, monkeypatch, "0.6.0")
     result = run(installed, "deploy-status")
     assert result.exit_code == 0, result.output
-    for text in ("設置: 済み", "名前: bunri-pocket", f"URL: {installed.pocket.url}", "この Bunri が持つ版: 0.6.0", "稼働中の版: 0.5.1", "更新: あります"):
+    for text in ("設置: 済み", "名前: bunri-pocket", f"URL: {installed.pocket.url}", "この Bunri が持つバージョン: 0.6.0", "稼働中のバージョン: 0.5.1", "更新: あります"):
         assert text in result.output
     assert installed.cloud.commands == []
     # With a bundle shipped, the commands need no option.
@@ -485,7 +487,7 @@ def test_status_of_an_unfinished_installation_and_a_foreign_connection(world, te
 
     save_config(world.out, PocketConfig("https://other.example.invalid", OTHER_TOKEN))
     result = run(world, "deploy-status")
-    assert "接続先が、設置したときの URL と違います" in result.output and "稼働中の版" not in result.output
+    assert "接続先が、設置したときの URL と違います" in result.output and "稼働中のバージョン" not in result.output
 
 
 # -- advice that can be followed as it is ----------------------------------------------------------------

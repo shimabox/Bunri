@@ -291,7 +291,7 @@ def _rejection_message(exc: BaseException | None) -> str:
     if exc.status == 422 and exc.code == "UNSUPPORTED_KDF":
         return "この Bunri の鍵導出方式を Bunri Pocket が受け付けません。Bunri を更新してください。"
     if exc.status in _FORMAT_REJECTION_STATUSES:
-        return f"Bunri Pocket が要求の形式を拒否しました({_http_label(exc)})。Bunri と Bunri Pocket の版の組み合わせを確認してください。"
+        return f"Bunri Pocket が要求の形式を拒否しました({_http_label(exc)})。Bunri と Bunri Pocket のバージョンの組み合わせを確認してください。"
     if exc.status == 429:
         return _rate_limited(exc)
     return f"Bunri Pocket が要求を拒否しました({_http_label(exc)})。"

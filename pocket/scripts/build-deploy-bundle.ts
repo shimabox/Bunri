@@ -336,7 +336,7 @@ async function checkInstalledPackages(root: string, packages: BundledPackage[]):
   for (const { name, version, license } of packages) {
     const installed = await readJson(join(root, "node_modules", name, "package.json"));
     if (installed.version !== version || installed.license !== license) {
-      throw new Error(`許可リストの版かライセンスが、導入済みのものと違います: ${name}`);
+      throw new Error(`許可リストのバージョンかライセンスが、導入済みのものと違います: ${name}`);
     }
   }
 }

@@ -1,0 +1,42 @@
+name: Manual
+
+# Publishes docs/manual as it is, without a build, on GitHub Pages. The Pages
+# of the repository must be set to deploy from GitHub Actions.
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/manual/**
+      - .github/workflows/manual.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time; a deployment that has started is left to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Upload the manual
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/manual
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

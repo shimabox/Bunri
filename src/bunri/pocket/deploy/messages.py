@@ -124,7 +124,7 @@ def update_intro(name: str, current: str, target: str, out: object) -> str:
             "- Bunri に許可する権限は、アカウントとユーザーの情報の読み取りと、Workers の変更です。"
             "同じアカウントのほかの Workers や R2 も変更できる権限ですが、Bunri が操作するのは Bunri Pocket の分だけです。",
             "- ログイン情報は、更新の間だけ、このパソコンの中に保存し、終わったら消します。Cloudflare での許可が必要です。",
-            "- 独自ドメインと workers.dev の設定を Cloudflare の画面で変えたかどうかは、版の比較では分かりません。",
+            "- 独自ドメインと workers.dev の設定を Cloudflare の画面で変えたかどうかは、バージョンの比較では分かりません。",
             forced_stop(out),
         ]
     )

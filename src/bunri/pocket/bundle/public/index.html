@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#743C54">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Bunri Pocket">
+    <title>Bunri Pocket</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="app-header">
+      <a class="brand" href="/" aria-label="Bunri Pocket ホーム">
+        <span class="brand-mark" aria-hidden="true"><span></span></span>
+        <strong>Bunri Pocket</strong>
+      </a>
+      <button id="settings-button" class="secondary" type="button" hidden>設定</button>
+    </header>
+    <main>
+      <p id="status" class="status" role="status" aria-live="polite">Bunri Pocket を読み込んでいます…</p>
+      <p id="timing" class="timing" hidden></p>
+      <section id="setup-view" class="setup-view" aria-labelledby="setup-title" hidden>
+        <div class="setup-heading">
+          <div>
+            <p class="setup-kicker">はじめて Bunri Pocket を開く準備</p>
+            <h2 id="setup-title">Bunri Pocket をセットアップ</h2>
+          </div>
+          <ol class="setup-steps" aria-label="セットアップの進み具合">
+            <li id="setup-step-token" aria-current="step"><span>1</span> 所有者確認</li>
+            <li id="setup-step-password"><span>2</span> パスワード</li>
+            <li id="setup-step-save"><span>3</span> 保存</li>
+          </ol>
+        </div>
+        <div id="setup-token-panel">
+          <p class="view-intro">デプロイ時に作成したセットアップトークンで、この Bunri Pocket の所有者であることを確認します。</p>
+          <form id="setup-token-form">
+            <label for="setup-token">セットアップトークン</label>
+            <input id="setup-token" name="setup-token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+            <p id="setup-token-error" class="warning" role="alert" hidden></p>
+            <button id="setup-token-button" type="submit">所有者として続ける</button>
+          </form>
+        </div>
+        <div id="setup-password-panel" hidden>
+          <p class="view-intro">Bunri Pocket を開くためのパスワードを決めます。12文字以上が必須です。16文字以上、または長いパスフレーズを推奨します。</p>
+          <form id="setup-password-form">
+            <label for="setup-password">閲覧パスワード</label>
+            <input id="setup-password" name="password" type="password" autocomplete="new-password" minlength="12" required>
+            <label for="setup-password-confirmation">閲覧パスワード（確認）</label>
+            <input id="setup-password-confirmation" name="password-confirmation" type="password" autocomplete="new-password" minlength="12" required>
+            <p id="setup-password-error" class="warning" role="alert" hidden></p>
+            <div id="setup-progress" class="progress" role="status" aria-live="polite" hidden>
+              <span class="spinner" aria-hidden="true"></span>
+              <span>この端末で安全な鍵を作っています…</span>
+              <span>端末によって少し時間がかかります</span>
+            </div>
+            <button id="setup-password-button" type="submit">パスワードを設定</button>
+          </form>
+          <p class="setup-recovery">完了直後に通信が切れた場合は、このパスワードでログインし、設定からアップロードトークンを再発行できます。</p>
+        </div>
+        <div id="setup-result-panel" hidden>
+          <p class="setup-complete-mark" aria-hidden="true">✓</p>
+          <h3>Bunri Pocket の準備ができました</h3>
+          <p>アップロードトークンはこの一度だけ表示されます。この画面を離れる前に安全な場所へ保存してください。</p>
+          <textarea id="setup-upload-token" readonly rows="3" aria-label="アップロードトークン"></textarea>
+          <div class="setup-result-actions">
+            <button id="setup-copy-token-button" class="secondary" type="button">トークンをコピー</button>
+            <button id="setup-open-library-button" type="button">保存しました。Bunri Pocket を開く</button>
+          </div>
+          <p id="setup-copy-message" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+      <section id="login-view" aria-labelledby="login-title" hidden>
+        <p class="eyebrow">MY MUSIC SHELF</p>
+        <h2 id="login-title">練習をはじめる</h2>
+        <p class="view-intro">自分だけの Bunri Pocket へログインします。</p>
+        <form id="login-form">
+          <label for="password">パスワード</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button id="login-button" type="submit">ログイン</button>
+        </form>
+        <div id="login-progress" class="progress" role="status" aria-live="polite" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span>パスワードを確認しています…</span>
+          <span id="slow-login-note" hidden>端末によって少し時間がかかります</span>
+        </div>
+      </section>
+      <section id="library-view" aria-labelledby="library-title" hidden>
+        <p class="eyebrow">YOUR LIBRARY</p>
+        <div class="section-heading">
+          <h2 id="library-title">曲一覧</h2>
+          <button id="reload-library" class="secondary" type="button">再読み込み</button>
+        </div>
+        <div id="song-search" class="song-search" hidden>
+          <div class="song-search-field">
+            <svg class="song-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false">
+              <circle cx="10.5" cy="10.5" r="6.5"></circle>
+              <path d="m15.5 15.5 5 5"></path>
+            </svg>
+            <input id="song-search-input" type="search" placeholder="曲名で探す" aria-label="曲名で探す" aria-controls="song-list" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">
+            <button id="song-search-clear" class="song-search-clear" type="button" aria-label="入力を消す" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false">
+                <path d="M6 6l12 12M18 6 6 18"></path>
+              </svg>
+            </button>
+          </div>
+          <p id="song-count" class="song-count"></p>
+          <p id="song-search-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>
+        </div>
+        <p id="empty-library" hidden>まだ曲がありません。PC の Bunri から同期すると、ここに曲が並びます。</p>
+        <div id="no-match" class="no-match" hidden>
+          <p id="no-match-message"></p>
+          <button id="clear-filter" class="secondary" type="button">絞り込みを解く</button>
+        </div>
+        <ul id="song-list" class="song-list"></ul>
+      </section>
+      <section id="player-view" aria-labelledby="player-title" hidden>
+        <div class="player-info">
+          <button id="back-button" class="secondary" type="button">曲一覧へ戻る</button>
+          <p class="eyebrow">NOW PRACTICING</p>
+          <h2 id="player-title"></h2>
+          <fieldset id="track-options">
+            <legend>再生する音源</legend>
+            <div id="track-options-list" class="track-options-list"></div>
+          </fieldset>
+          <p id="no-tracks" hidden>再生できる音源がありません。</p>
+        </div>
+        <div id="player-controls" class="player-controls">
+          <audio id="audio" preload="metadata"></audio>
+          <button id="play-button" type="button">再生</button>
+          <p id="player-hint" class="warning" role="status" aria-live="polite" hidden></p>
+          <button id="retry-media" class="secondary" type="button" hidden>音源を再試行</button>
+          <label for="seek">再生位置 <output id="time-output" for="seek">0:00 / 0:00</output></label>
+          <input id="seek" type="range" min="0" max="0" step="0.1" value="0">
+          <label for="rate">速度 <output id="rate-output" for="rate">1.00</output></label>
+          <input id="rate" type="range" min="0.50" max="1.00" step="0.05" value="1.00">
+          <p id="pitch-warning" class="warning" hidden>このブラウザーは音程を維持した速度変更に対応していません。</p>
+          <div class="loop-controls" aria-label="ABループ">
+            <button id="mark-a" class="secondary" type="button">Aを設定</button>
+            <button id="mark-b" class="secondary" type="button">Bを設定</button>
+            <button id="clear-loop" class="secondary" type="button">ABを解除</button>
+          </div>
+          <output id="loop-output">A: — / B: —</output>
+          <p id="loop-hint" class="warning" role="status" aria-live="polite" hidden></p>
+        </div>
+      </section>
+      <section id="settings-view" aria-labelledby="settings-title" hidden>
+        <button id="settings-back-button" class="secondary" type="button">曲一覧へ戻る</button>
+        <p class="eyebrow">SECURITY &amp; SETTINGS</p>
+        <h2 id="settings-title">設定</h2>
+        <p id="settings-message" class="warning" role="status" aria-live="polite" hidden></p>
+        <div class="settings-actions">
+          <article>
+            <h3>この端末からログアウト</h3>
+            <p>この端末から Cookie を消すだけです。共用の端末では、下の「全端末からログアウト」で Cookie を無効にしてください。</p>
+            <button id="logout-button" class="secondary" type="button">ログアウト</button>
+          </article>
+          <article>
+            <h3>全端末からログアウト</h3>
+            <p>発行済みのすべての Cookie を無効にします。</p>
+            <button id="logout-all-button" class="danger" type="button">全端末からログアウト</button>
+          </article>
+          <article>
+            <h3>閲覧パスワードを変更</h3>
+            <p>今のパスワードを確認してから新しいパスワードに置き換えます。ほかの端末はログアウトされます。</p>
+            <button id="change-password-button" type="button">パスワードを変更</button>
+          </article>
+          <article>
+            <h3>アップロードトークンを再発行</h3>
+            <p>現在のトークンを無効にし、新しいトークンへ置き換えます。パスワードの再入力が必要です。</p>
+            <button id="rotate-token-button" type="button">再発行</button>
+          </article>
+        </div>
+        <div id="token-result" class="token-result" hidden>
+          <h3>新しいアップロードトークン</h3>
+          <p>この画面を離れるかリロードすると再表示できません。安全な場所へ保存してください。</p>
+          <textarea id="upload-token" readonly rows="3" aria-label="新しいアップロードトークン"></textarea>
+          <button id="copy-token-button" type="button">コピー</button>
+          <p id="copy-message" role="status" aria-live="polite"></p>
+        </div>
+        <p id="app-version" role="status" aria-live="polite">バージョンを取得しています…</p>
+      </section>
+      <section id="error-view" aria-labelledby="error-title" hidden>
+        <p class="eyebrow">PAUSE</p>
+        <h2 id="error-title">読み込めませんでした</h2>
+        <p id="error-message" role="alert" aria-live="assertive" aria-atomic="true"></p>
+        <button id="retry-button" type="button">再試行</button>
+      </section>
+    </main>
+    <dialog id="logout-all-dialog" aria-labelledby="logout-all-title">
+      <form method="dialog">
+        <h2 id="logout-all-title">全端末からログアウトしますか？</h2>
+        <p>この端末を含む、発行済みのすべての Cookie が無効になります。</p>
+        <p id="logout-all-error" class="warning" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button id="logout-all-cancel" class="secondary" value="cancel">キャンセル</button>
+          <button id="logout-all-confirm" class="danger" value="confirm">全端末からログアウト</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="reauth-dialog" aria-labelledby="reauth-title">
+      <form id="reauth-form">
+        <h2 id="reauth-title">パスワードを再入力</h2>
+        <p id="reauth-operation"></p>
+        <p id="reauth-impact"></p>
+        <label for="reauth-password">パスワード</label>
+        <input id="reauth-password" name="password" type="password" autocomplete="current-password" required>
+        <p id="reauth-error" class="warning" role="alert" hidden></p>
+        <div id="reauth-progress" class="progress" role="status" aria-live="polite" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span>パスワードを確認しています…</span>
+          <span>端末によって少し時間がかかります</span>
+        </div>
+        <div class="dialog-actions">
+          <button id="reauth-cancel" class="secondary" type="button">キャンセル</button>
+          <button id="reauth-submit" type="submit">確認して再発行</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="password-change-dialog" aria-labelledby="password-change-title">
+      <form id="password-change-form" novalidate>
+        <h2 id="password-change-title">閲覧パスワードを変更</h2>
+        <p>今のパスワードを確認してから、新しいパスワードに置き換えます。ほかの端末はログアウトされます。</p>
+        <label for="current-password">今のパスワード</label>
+        <input id="current-password" name="current-password" type="password" autocomplete="current-password" required>
+        <label for="new-password">新しいパスワード</label>
+        <input id="new-password" name="new-password" type="password" autocomplete="new-password" minlength="12" aria-describedby="password-change-hint" required>
+        <label for="new-password-confirmation">新しいパスワード（確認）</label>
+        <input id="new-password-confirmation" name="new-password-confirmation" type="password" autocomplete="new-password" minlength="12" required>
+        <p id="password-change-hint">12文字以上が必須です。16文字以上、または長いパスフレーズを推奨します。</p>
+        <p id="password-change-error" class="warning" role="alert" hidden></p>
+        <div id="password-change-progress" class="progress" role="status" aria-live="polite" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span>パスワードを確認して新しい鍵を作っています…</span>
+          <span>端末によって少し時間がかかります</span>
+        </div>
+        <div class="dialog-actions">
+          <button id="password-change-cancel" class="secondary" type="button">キャンセル</button>
+          <button id="password-change-submit" type="submit">確認して変更</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

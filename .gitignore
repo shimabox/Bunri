@@ -26,7 +26,3 @@ OSS_RELEASE_CHECKLIST.local.md
 !.dev.vars.example
 node_modules/
 .wrangler/
-
-# The built deploy bundle is not committed yet; `make pocket-bundle` can put
-# one here to try it out.
-/src/bunri/pocket/bundle/
