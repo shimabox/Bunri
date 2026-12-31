@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "app": {
+    "name": "bunri-pocket",
+    "version": "0.7.4"
+  },
+  "wrangler": {
+    "version": "4.177.0"
+  },
+  "node": {
+    "minimum": "22.19.0"
+  },
+  "entry": "index.js",
+  "config": "wrangler.jsonc",
+  "assets_dir": "public",
+  "resources": {
+    "worker_name": "bunri-pocket",
+    "bucket_name": "bunri-pocket",
+    "bucket_binding": "POCKET_BUCKET"
+  },
+  "secrets": [
+    "SETUP_TOKEN_HASH",
+    "PASSWORD_PEPPER",
+    "SESSION_HMAC_KEY"
+  ],
+  "bundled_packages": [],
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "f0438d3fd63d4c4a1bc241b1cd544e3d93f814ef52d4e9a88eb80ffa66429e8c",
+      "size": 1065
+    },
+    {
+      "path": "index.js",
+      "sha256": "cd1c12d5c449acf6fa3955b17c04d8a360dd1edd07040d35021a47f16a3eceee",
+      "size": 80978
+    },
+    {
+      "path": "public/_headers",
+      "sha256": "7a5f67eb29301e99112557a5039da3034f418a7b8407d34ca68c054a29363c8c",
+      "size": 372
+    },
+    {
+      "path": "public/api.js",
+      "sha256": "32dd6d78fa880a7bffaee0956dc9731e728ffcf08fb6045565f41ad0439dc9aa",
+      "size": 5734
+    },
+    {
+      "path": "public/app.js",
+      "sha256": "0991acedf8c9870f4ea72b42fd90d0112c5825fd86622c1fd8badd6474249422",
+      "size": 48941
+    },
+    {
+      "path": "public/apple-touch-icon.png",
+      "sha256": "c7aa0f4bc3fcb0f0d44a5aa2e305a3fb55ae5a632be9203228a5d8ee7b5f06fd",
+      "size": 2841
+    },
+    {
+      "path": "public/auth.js",
+      "sha256": "573b03d860b5baabe365a1de4a039dd456f8ff0884f4a59d07174b4f8068620f",
+      "size": 1667
+    },
+    {
+      "path": "public/crypto.js",
+      "sha256": "a13e4679fb16d621fb5c2645c5d6c38de2c74853f797b46b269f23315fc31739",
+      "size": 2003
+    },
+    {
+      "path": "public/errors.js",
+      "sha256": "59990fe931fa150dc1ea91374a224d723361261535270b89e8921366eb445c55",
+      "size": 1612
+    },
+    {
+      "path": "public/favicon.svg",
+      "sha256": "4a79dba43bf5155048941fa7126e2a6652b18052140edb924cfea5bddd0417d3",
+      "size": 273
+    },
+    {
+      "path": "public/icon-192.png",
+      "sha256": "c5b4f25606c39f82b88ddd11a1d3ebf412903bc622cab27d197adf85b0e2d9f9",
+      "size": 3140
+    },
+    {
+      "path": "public/icon-192.svg",
+      "sha256": "5b65905eacef5faf66b40014b507b862284c829c3080ee9131ec9c83b8191cc4",
+      "size": 695
+    },
+    {
+      "path": "public/icon-512.png",
+      "sha256": "dec29b1afdd5df80cfb7cdd10bd8e0a083e993bd7b28ba0e821e7c648b1630c3",
+      "size": 11020
+    },
+    {
+      "path": "public/icon-512.svg",
+      "sha256": "15eea6b65d45e6e18187b7a55a6d8920183bb689cc067bdba018df6f82609049",
+      "size": 695
+    },
+    {
+      "path": "public/index.html",
+      "sha256": "82edd59a963b3db0df83a42fafed10e63b16998a81711e63ec2135736c522122",
+      "size": 16122
+    },
+    {
+      "path": "public/library.js",
+      "sha256": "5d9b0eec998e9409bff361062c07739b01875ff08ea9c13732a6f7b5a863a74b",
+      "size": 5902
+    },
+    {
+      "path": "public/manifest.webmanifest",
+      "sha256": "18ff7223d0a68908e6fdc532252f5dcd9c0f5cea80d37a562d277432e2d7904d",
+      "size": 499
+    },
+    {
+      "path": "public/password-change.js",
+      "sha256": "87f15069c9bf49888655c6bcabb09820cf7662e1e871439263106197146ff708",
+      "size": 3348
+    },
+    {
+      "path": "public/player.js",
+      "sha256": "cdd3ae313fe23d7495f91e5704dc9fbc868b514f6d5ae95a25eb938cfb647b89",
+      "size": 9403
+    },
+    {
+      "path": "public/request-generation.js",
+      "sha256": "f2ebba63a5eb490667b636ae1dc90a9e74c13747353ba2d81c122353e29e8676",
+      "size": 240
+    },
+    {
+      "path": "public/setup.js",
+      "sha256": "44046183a89e2d39b2158ead30d5480c9ed13d34e5b7c8da321765b74a5080a2",
+      "size": 1017
+    },
+    {
+      "path": "public/song-search.js",
+      "sha256": "a22fd5a1ec95121b7cdaf4ca11e2e8b274214223dc2bf59a2d4baa29ec0bc0e8",
+      "size": 1295
+    },
+    {
+      "path": "public/styles.css",
+      "sha256": "c2cc308b02471d5173d646c86a790893784a6f0a742aa9526ca1ad18838b13e9",
+      "size": 16258
+    },
+    {
+      "path": "wrangler.jsonc",
+      "sha256": "fe4b7384557b26ed9a4de3124704ac7d18a02cad29ecd32be3d5787b898730ca",
+      "size": 708
+    }
+  ]
+}
