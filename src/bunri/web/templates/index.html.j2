@@ -525,6 +525,23 @@
   .sw-reset-result.is-completed { background: #e3f3ef; border-color: #2f8f83; color: #1f6f64; }
   .sw-reset-result.is-failed { background: #fbe9e6; border-color: #c9502f; color: #8f2e24; }
   .sw-reset-result.is-unknown { background: #fdf3d3; border-color: #d39e00; color: #7a5a00; }
+  /* Installing a Bunri Pocket. What the installation says keeps its lines. */
+  .sw-dialog-field[hidden] { display: none; }
+  .sw-deploy-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sw-deploy-code { margin: 0 0 14px; font: 600 1.4rem ui-monospace, monospace; letter-spacing: 0.08em; }
+  .sw-deploy-command {
+    display: block;
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #f7efe2;
+    font: 0.8rem ui-monospace, monospace;
+    overflow-wrap: anywhere;
+  }
+  .sw-deploy-check { display: block; margin: 0 0 14px; font-size: 0.82rem; }
+  .sw-deploy-log { margin: 0 0 16px; font-size: 0.78rem; }
+  .sw-deploy-log div { max-height: 14em; overflow: auto; margin-top: 6px; line-height: 1.6; }
+  .sw-deploy-log[hidden] { display: none; }
   p.sw-empty { color: #b3a99c; font-size: 0.85rem; }
 
   footer.sw-footer {
@@ -554,7 +571,7 @@
       <div id="sw-pocket-banner" class="sw-pocket-banner" hidden>Bunri Pocket 連携中</div>
       <button type="button" id="sw-pocket-settings" class="sw-link-btn" hidden>Bunri Pocket の設定</button>
       <span id="sw-pocket-disconnected" class="sw-pocket-disconnected" hidden>Bunri Pocket に接続していません</span>
-      <button type="button" id="sw-pocket-connect" class="sw-btn sw-pocket-connect" hidden>Bunri Pocket に接続</button>
+      <button type="button" id="sw-pocket-connect" class="sw-btn sw-pocket-connect" hidden>Bunri Pocket と連携</button>
     </div>
   </div>
 </header>
@@ -732,6 +749,95 @@
   </div>
 </dialog>
 
+<!-- One dialog for the whole installation: the state the server keeps decides
+     which of the views is shown. -->
+<dialog id="sw-deploy-dialog" class="sw-dialog" aria-labelledby="sw-deploy-title">
+  <div class="sw-dialog-inner">
+    <h2 id="sw-deploy-title">Bunri Pocket と連携</h2>
+
+    <div id="sw-deploy-choose" hidden>
+      <p class="sw-dialog-text">Bunri Pocket は、Bunri で作った練習用の曲を置いて、スマホなどのブラウザーで再生できる、あなた専用の場所です。</p>
+      <ul class="sw-settings-list">
+        <li>
+          <button type="button" id="sw-deploy-new" class="sw-btn">はじめて使う</button>
+          <p>あなたの Cloudflare に Bunri Pocket を設定して、連携する</p>
+          <p id="sw-deploy-record" hidden></p>
+        </li>
+        <li>
+          <button type="button" id="sw-deploy-existing" class="sw-btn">もう Bunri Pocket がある</button>
+          <p>Bunri Pocket の URL と upload token を入れて、接続する</p>
+        </li>
+      </ul>
+      <p id="sw-deploy-notice" class="sw-dialog-note sw-deploy-lines" hidden></p>
+    </div>
+
+    <div id="sw-deploy-confirm" hidden>
+      <p id="sw-deploy-intro" class="sw-dialog-text sw-deploy-lines"></p>
+      <p class="sw-dialog-text"><a href="https://shimabox.github.io/Bunri/#prepare" target="_blank" rel="noopener noreferrer">用意するもの(取扱説明書)</a></p>
+    </div>
+
+    <div id="sw-deploy-password" hidden>
+      <p id="sw-deploy-password-new" class="sw-dialog-text">スマホで開くときに使います。忘れないように控えてください。</p>
+      <p id="sw-deploy-password-current" class="sw-dialog-text">進むと、新しいアップロードトークンを発行します。前のトークンは使えなくなります。複数のパソコンから曲を送っている場合は、この方法ではなく、Bunri Pocket の設定画面で再発行した同じトークンを、「もう Bunri Pocket がある」から全部のパソコンに入れてください。</p>
+      <div class="sw-dialog-field">
+        <label for="sw-deploy-password-input">閲覧パスワード</label>
+        <input id="sw-deploy-password-input" type="password" autocomplete="new-password">
+      </div>
+      <div id="sw-deploy-password-again" class="sw-dialog-field">
+        <label for="sw-deploy-password-confirm">閲覧パスワード(確認)</label>
+        <input id="sw-deploy-password-confirm" type="password" autocomplete="new-password">
+      </div>
+      <label class="sw-deploy-check"><input type="checkbox" id="sw-deploy-password-show" autocomplete="off"> パスワードを表示する</label>
+      <p id="sw-deploy-password-rule" class="sw-dialog-note">12 文字以上。入力した文字をそのまま使います(大文字と小文字、空白、記号を区別します)。</p>
+      <p class="sw-dialog-note">パスワードはこのブラウザの中で鍵に変換され、そのままの形では送信されません。連携が済むまで、この画面を再読み込みしないでください。</p>
+    </div>
+
+    <div id="sw-deploy-login" hidden>
+      <div id="sw-deploy-login-read">
+        <p class="sw-dialog-text">Cloudflare のページを開き、下のコードを入れて、許可してください。制限時間は 5 分です。</p>
+        <p class="sw-dialog-text sw-deploy-lines"><a id="sw-deploy-login-link" target="_blank" rel="noopener noreferrer" hidden></a><span id="sw-deploy-login-url" hidden></span></p>
+        <p id="sw-deploy-login-code" class="sw-deploy-code"></p>
+      </div>
+      <div id="sw-deploy-login-unread">
+        <p class="sw-dialog-text">次の案内に従って、Cloudflare で許可してください。制限時間は 5 分です。</p>
+        <p id="sw-deploy-login-lines" class="sw-dialog-text sw-deploy-lines"></p>
+      </div>
+    </div>
+
+    <div id="sw-deploy-progress" hidden>
+      <p id="sw-deploy-latest" class="sw-dialog-text sw-deploy-lines" role="status"></p>
+    </div>
+
+    <div id="sw-deploy-done" hidden>
+      <p class="sw-dialog-text">あなたの Cloudflare に Bunri Pocket を設定して、連携しました。</p>
+      <p class="sw-dialog-text sw-deploy-lines"><a id="sw-deploy-url" target="_blank" rel="noopener noreferrer"></a></p>
+      <p class="sw-dialog-text">この画面を閉じて、曲一覧から曲をアップロードしてください。スマホで上の URL を開き、閲覧パスワードを入れると再生できます。</p>
+      <p class="sw-dialog-note">出力先の .pocket フォルダを消さないでください。接続設定と、更新に使う連携の記録が入っています。</p>
+    </div>
+
+    <div id="sw-deploy-stopped" hidden>
+      <p id="sw-deploy-reason" class="sw-dialog-text sw-deploy-lines" role="status"></p>
+      <p class="sw-dialog-note">ターミナルで続きを進めることもできます。Bunri のフォルダで実行してください。</p>
+      <code id="sw-deploy-command" class="sw-deploy-command"></code>
+    </div>
+
+    <p id="sw-deploy-held" class="sw-dialog-note" hidden>この画面は閲覧パスワードを持っていません。初回設定の手前で止まります。</p>
+    <details id="sw-deploy-log" class="sw-deploy-log" hidden>
+      <summary>ここまでの記録</summary>
+      <div id="sw-deploy-log-lines" class="sw-deploy-lines"></div>
+    </details>
+    <div class="sw-dialog-actions">
+      <button type="button" id="sw-deploy-close" class="sw-btn" hidden>閉じる</button>
+      <button type="button" id="sw-deploy-back" class="sw-btn" hidden>戻る</button>
+      <button type="button" id="sw-deploy-cancel" class="sw-btn" hidden>連携を取り消す</button>
+      <button type="button" id="sw-deploy-start" class="sw-btn sw-btn-primary" hidden>連携を始める</button>
+      <button type="button" id="sw-deploy-next" class="sw-btn sw-btn-primary" hidden>次へ</button>
+      <button type="button" id="sw-deploy-retry" class="sw-btn sw-btn-primary" hidden>続きから連携する</button>
+    </div>
+    <p id="sw-deploy-error" class="sw-dialog-error" role="alert"></p>
+  </div>
+</dialog>
+
 <footer class="sw-footer">
   Bunri はローカル専用です(127.0.0.1 でのみ待ち受け)。
 </footer>
@@ -750,7 +856,9 @@
   var API_POCKET_CONNECT = "/api/pocket/connect";
   var API_POCKET_CONNECTION = "/api/pocket/connection";
   var API_POCKET_PASSWORD_RESET = "/api/pocket/password-reset";
+  var API_POCKET_DEPLOY = "/api/pocket/deploy/";
   var POLL_INTERVAL_MS = 2000;
+  var DEPLOY_POLL_INTERVAL_MS = 1000;
   // The fixed KDF of a Pocket's viewing password. The same values are
   // checked again by the server before anything is sent on.
   var KDF_NAME = "PBKDF2-HMAC-SHA256";
@@ -828,6 +936,11 @@
   var resetSubmit = document.getElementById("sw-reset-submit");
   var resetClose = document.getElementById("sw-reset-close");
   var resetError = document.getElementById("sw-reset-error");
+  var deployDialog = document.getElementById("sw-deploy-dialog");
+  var deployInput = document.getElementById("sw-deploy-password-input");
+  var deployInputAgain = document.getElementById("sw-deploy-password-confirm");
+  var deployShowPassword = document.getElementById("sw-deploy-password-show");
+  var deployError = document.getElementById("sw-deploy-error");
 
   var pendingFile = null;
   var pollTimer = null;
@@ -1491,6 +1604,304 @@
         resetSubmitting = false;
         setResetBusy(false);
       });
+  }
+
+  // Installing a Bunri Pocket. The server keeps the state and this page draws
+  // it, so a reload comes back to the same place. The one thing only the page
+  // has is the viewing password, in this variable and nowhere else.
+  var deployPassword = null;
+  var deployStatus = null;
+  var deployConfirming = false;
+  var deployView = null;
+  var deployActing = false;
+  var deployKeyId = null;
+  var deployGeneration = 0;
+  var deployTimer = null;
+  var DEPLOY_VIEWS = {
+    choose: { title: "Bunri Pocket と連携", actions: ["close"] },
+    confirm: { title: "Bunri Pocket と連携", actions: ["back", "start"] },
+    password: { title: "閲覧パスワード", actions: ["cancel", "next"] },
+    login: { title: "Cloudflare で許可", actions: ["cancel"] },
+    progress: { title: "Bunri Pocket と連携しています", actions: ["cancel"] },
+    done: { title: "連携できました", actions: ["close"] },
+    stopped: { title: "連携が途中で止まりました", actions: ["close", "retry"] }
+  };
+  var DEPLOY_NO_ANSWER = "Bunri のサーバーから応答を受け取れませんでした。";
+  var DEPLOY_ACTIONS = ["close", "back", "cancel", "start", "next", "retry"];
+  var DEPLOY_RECORDS = {
+    unfinished: "この出力先には、連携の途中の記録があります。押すと続きから進みます。",
+    connected: "この出力先には、Bunri から設定した Bunri Pocket の記録があります。押すと、その Bunri Pocket に接続し直します。"
+  };
+
+  function deployElement(name) {
+    return document.getElementById("sw-deploy-" + name);
+  }
+
+  // Written only when it changed: an announced element is read out again
+  // otherwise, and a selection in it is lost.
+  function setDeployText(name, text) {
+    var element = deployElement(name);
+    if (element.textContent !== text) element.textContent = text;
+  }
+
+  function deployIsRunning() {
+    return deployStatus !== null && deployStatus.state === "running";
+  }
+
+  function deployViewName() {
+    if (deployStatus === null || deployStatus.state === "choose") {
+      return deployConfirming ? "confirm" : "choose";
+    }
+    if (!deployIsRunning()) return deployStatus.state;
+    if (deployStatus.login) return "login";
+    if (deployStatus.request && deployStatus.request.type === "password") return "password";
+    return "progress";
+  }
+
+  function showDeployPassword(shown) {
+    deployShowPassword.checked = shown;
+    deployInput.type = shown ? "text" : "password";
+    deployInputAgain.type = shown ? "text" : "password";
+  }
+
+  function clearDeployInputs() {
+    deployInput.value = "";
+    deployInputAgain.value = "";
+    showDeployPassword(false);
+  }
+
+  // Only a page of Cloudflare's own becomes a link; any other address is
+  // shown as text.
+  function isCloudflareLogin(url) {
+    try {
+      var parsed = new URL(url);
+      return parsed.protocol === "https:" && parsed.host === "dash.cloudflare.com";
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function renderDeployLogin(login) {
+    var read = typeof login.url === "string" && typeof login.code === "string";
+    deployElement("login-read").hidden = !read;
+    deployElement("login-unread").hidden = read;
+    setDeployText("login-lines", read ? "" : login.lines.join("\n"));
+    setDeployText("login-code", read ? login.code : "");
+    var linked = read && isCloudflareLogin(login.url);
+    var link = deployElement("login-link");
+    link.hidden = !linked;
+    if (linked) link.href = login.url; else link.removeAttribute("href");
+    setDeployText("login-link", linked ? login.url : "");
+    deployElement("login-url").hidden = linked;
+    setDeployText("login-url", read && !linked ? login.url : "");
+  }
+
+  function renderDeploy() {
+    var status = deployStatus || {};
+    var lines = status.lines || [];
+    var view = deployViewName();
+    var entered = view !== deployView;
+    deployView = view;
+    Object.keys(DEPLOY_VIEWS).forEach(function (name) {
+      deployElement(name).hidden = name !== view;
+    });
+    setDeployText("title", DEPLOY_VIEWS[view].title);
+    DEPLOY_ACTIONS.forEach(function (name) {
+      var button = deployElement(name);
+      button.hidden = DEPLOY_VIEWS[view].actions.indexOf(name) === -1;
+      button.disabled = deployActing || (name === "cancel" && status.cancelling === true);
+    });
+
+    // What was typed goes with the view it was typed in.
+    if (entered) clearDeployInputs();
+    if (view === "choose") {
+      deployElement("new").disabled = typeof status.intro !== "string";
+      setDeployText("record", DEPLOY_RECORDS[status.record] || "");
+      deployElement("record").hidden = !DEPLOY_RECORDS[status.record];
+      setDeployText("notice", status.notice || "");
+      deployElement("notice").hidden = !status.notice;
+    } else if (view === "confirm") {
+      setDeployText("intro", status.intro);
+    } else if (view === "password") {
+      var isNew = status.request.purpose === "new";
+      setDeployText("title", isNew ? "閲覧パスワードを決める" : "今の閲覧パスワードを入れる");
+      deployElement("password-new").hidden = !isNew;
+      deployElement("password-current").hidden = isNew;
+      deployElement("password-again").hidden = !isNew;
+      deployElement("password-rule").hidden = !isNew;
+    } else if (view === "progress") {
+      setDeployText("latest", status.cancelling
+        ? "連携を取り消しています。Cloudflare のログイン情報を消すまで、少しお待ちください。"
+        : lines[lines.length - 1] || "連携を始めています。");
+    } else if (view === "done") {
+      var link = deployElement("url");
+      if (/^https?:\/\//.test(status.url)) link.href = status.url;
+      setDeployText("url", status.url);
+    } else if (view === "stopped") {
+      setDeployText("reason", status.message);
+      setDeployText("command", status.command);
+    }
+    if (view === "login") {
+      renderDeployLogin(status.login);
+    } else {
+      // The code of a login is not kept once the login is over.
+      renderDeployLogin({ url: null, code: null, lines: [] });
+    }
+    deployElement("held").hidden = !(
+      status.password_held === true && !status.cancelling && deployPassword === null
+    );
+    deployElement("log").hidden = lines.length === 0 || ["progress", "login", "stopped"].indexOf(view) === -1;
+    setDeployText("log-lines", lines.join("\n"));
+
+    if (entered && deployDialog.open) focusDeploy();
+  }
+
+  function focusDeploy() {
+    var target = {
+      choose: "new", confirm: "start", password: "password-input", login: "login-link", done: "close", stopped: "retry"
+    }[deployView];
+    if (target) deployElement(target).focus({ preventScroll: true });
+  }
+
+  function takeDeployStatus(status) {
+    deployStatus = status;
+    if (status.state !== "choose") deployConfirming = false;
+    // `password_held` is false until a password was taken for this very
+    // installation: one this page still has belongs to an earlier one.
+    if (!deployIsRunning() || status.cancelling || !status.password_held) deployPassword = null;
+    renderDeploy();
+    if (status.state !== "choose" && !deployDialog.open) {
+      deployDialog.showModal();
+      focusDeploy();
+    }
+    var request = status.request;
+    if (request && request.type === "key") {
+      answerDeployKey(request);
+    } else {
+      deployKeyId = null;
+    }
+  }
+
+  function scheduleDeployRead() {
+    clearTimeout(deployTimer);
+    deployTimer = deployIsRunning() ? setTimeout(readDeploy, DEPLOY_POLL_INTERVAL_MS) : null;
+  }
+
+  // `taken` is called before the new state is drawn, if the server agreed.
+  function postDeploy(name, body, taken) {
+    clearTimeout(deployTimer);
+    // An answer to anything asked before this one is ignored.
+    var generation = ++deployGeneration;
+    return fetch(API_POCKET_DEPLOY + name, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    })
+      .then(function (res) {
+        if (!res.ok) return settingsFailure(res, "Bunri のサーバーが要求を断りました");
+        return res.json();
+      })
+      .then(function (status) {
+        if (generation !== deployGeneration) return;
+        if (taken) taken();
+        takeDeployStatus(status);
+      })
+      .finally(function () {
+        if (generation === deployGeneration) scheduleDeployRead();
+      });
+  }
+
+  function readDeploy() {
+    return postDeploy("status", {})
+      .then(function () {
+        if (deployError.textContent === DEPLOY_NO_ANSWER) deployError.textContent = "";
+      })
+      .catch(function (err) {
+        if (deployIsRunning()) deployError.textContent = settingsErrorText(err, DEPLOY_NO_ANSWER);
+      });
+  }
+
+  // Something the user asked for: it is said when it did not work.
+  function actDeploy(name, body, taken) {
+    deployActing = true;
+    deployError.textContent = "";
+    renderDeploy();
+    return postDeploy(name, body, taken)
+      .catch(function (err) {
+        deployError.textContent = settingsErrorText(err, DEPLOY_NO_ANSWER);
+        if (err.status === 409) return readDeploy();
+      })
+      .finally(function () {
+        deployActing = false;
+        renderDeploy();
+      });
+  }
+
+  // A key is asked for with a salt, more than once if the setup has to be
+  // repeated. Each request is answered once.
+  function answerDeployKey(request) {
+    if (deployPassword === null || request.id === deployKeyId) return;
+    deployKeyId = request.id;
+    var password = deployPassword;
+    Promise.resolve()
+      .then(function () { return deriveKeyBytes(password, decodeBase64Url(request.salt)); })
+      .then(function (key) {
+        return postDeploy("key", { id: request.id, key: encodeBase64Url(key) });
+      })
+      .catch(function () {
+        // The next look at the state tells whether the key is still needed.
+        deployKeyId = null;
+      });
+  }
+
+  function submitDeployPassword() {
+    if (deployActing || deployView !== "password") return;
+    var request = deployStatus.request;
+    var password = deployInput.value;
+    if (request.purpose === "new" && Array.from(password).length < MIN_PASSWORD_CODEPOINTS) {
+      deployError.textContent = "閲覧パスワードは 12 文字以上にしてください。";
+      return;
+    }
+    if (request.purpose === "new" && password !== deployInputAgain.value) {
+      deployError.textContent = "2 回の入力が一致しません。";
+      return;
+    }
+    if (!password) {
+      deployError.textContent = "閲覧パスワードを入力してください。";
+      return;
+    }
+    if (!canDeriveKey()) {
+      deployError.textContent = "この接続では鍵の導出ができません。http://127.0.0.1 で開き直してください。";
+      return;
+    }
+    // Kept only once the server agreed: of several pages, one is to answer
+    // with the key of its password.
+    deployPassword = null;
+    clearDeployInputs();
+    actDeploy("password", { id: request.id }, function () { deployPassword = password; });
+  }
+
+  function openDeployDialog() {
+    deployConfirming = false;
+    deployError.textContent = "";
+    renderDeploy();
+    deployDialog.showModal();
+    readDeploy();
+  }
+
+  function closeDeployDialog() {
+    if (deployIsRunning() || deployActing) return;
+    var ended = deployStatus !== null && deployStatus.state !== "choose";
+    deployConfirming = false;
+    deployError.textContent = "";
+    deployDialog.close();
+    if (ended) {
+      // Also when it stopped: the connection may have been saved by then.
+      refreshPocketJob();
+      refreshPocketStatus();
+      actDeploy("close", {});
+    }
+    (pocketConnected ? pocketSettings : pocketConnect).focus({ preventScroll: true });
   }
 
   function renderPocketProgress(job) {
@@ -2170,7 +2581,45 @@
     refreshPocketStatus();
   });
 
-  pocketConnect.addEventListener("click", openConnectDialog);
+  pocketConnect.addEventListener("click", openDeployDialog);
+  deployElement("existing").addEventListener("click", function () {
+    deployDialog.close();
+    openConnectDialog();
+  });
+  deployElement("new").addEventListener("click", function () {
+    deployConfirming = true;
+    renderDeploy();
+  });
+  deployElement("back").addEventListener("click", function () {
+    deployConfirming = false;
+    deployError.textContent = "";
+    renderDeploy();
+  });
+  deployElement("start").addEventListener("click", function () { actDeploy("start", {}); });
+  deployElement("retry").addEventListener("click", function () { actDeploy("start", {}); });
+  deployElement("cancel").addEventListener("click", function () {
+    deployPassword = null;
+    actDeploy("cancel", {});
+  });
+  deployElement("next").addEventListener("click", submitDeployPassword);
+  deployElement("close").addEventListener("click", closeDeployDialog);
+  deployShowPassword.addEventListener("change", function () {
+    showDeployPassword(deployShowPassword.checked);
+  });
+  [deployInput, deployInputAgain].forEach(function (input) {
+    input.addEventListener("input", function () { deployError.textContent = ""; });
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" && !event.isComposing) submitDeployPassword();
+    });
+  });
+  deployDialog.addEventListener("cancel", function (event) {
+    event.preventDefault();
+    closeDeployDialog();
+  });
+  // A browser closes a dialog on a repeated Escape without asking first.
+  deployDialog.addEventListener("close", function () {
+    if (deployIsRunning()) deployDialog.showModal();
+  });
   pocketSettings.addEventListener("click", function () { settingsDialog.showModal(); });
   settingsClose.addEventListener("click", function () { settingsDialog.close(); });
   // Each choice closes the settings dialog before its own dialog opens.
@@ -2259,6 +2708,7 @@
   refreshPocketJob();
   refreshSongs();
   refreshPocketStatus();
+  readDeploy();
 })();
 </script>
 </body>

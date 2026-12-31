@@ -2946,7 +2946,7 @@ def _wait_connected_header(page) -> None:
 
 def _wait_disconnected_header(page) -> None:
     page.wait_for_selector("#sw-pocket-connect", state="visible")
-    assert page.locator("#sw-pocket-connect").text_content() == "Bunri Pocket に接続"
+    assert page.locator("#sw-pocket-connect").text_content() == "Bunri Pocket と連携"
     assert page.locator("#sw-pocket-disconnected").text_content() == "Bunri Pocket に接続していません"
     assert page.locator("#sw-pocket-disconnected").is_visible()
     assert not page.locator("#sw-pocket-settings").is_visible()
@@ -2976,6 +2976,7 @@ def test_connecting_from_the_page_saves_the_settings_without_showing_the_token(t
         _wait_disconnected_header(page)
 
         page.click("#sw-pocket-connect")
+        page.click("text=もう Bunri Pocket がある")
         page.wait_for_selector("#sw-connect-dialog[open]")
         assert page.locator("#sw-connect-title").text_content() == "Bunri Pocket に接続"
         assert page.locator("#sw-connect-submit").text_content() == "接続する"
