@@ -108,6 +108,12 @@ def _write_cli_package(out_dir: Path, name: str, digest: str, *, formats=("wav",
     return package
 
 
+@pytest.mark.parametrize("path", ["/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"])
+def test_generated_api_documentation_is_not_served(client, path):
+    assert client.get(path).status_code == 404
+    assert path not in {getattr(route, "path", None) for route in client.app.routes}
+
+
 def test_cli_wav_package_is_listed_with_only_existing_downloads_and_can_be_deleted(tmp_path):
     digest = "a" * 40
     package = _write_cli_package(tmp_path, "CLI Song", digest)
