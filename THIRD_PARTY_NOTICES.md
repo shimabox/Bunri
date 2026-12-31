@@ -64,6 +64,10 @@ Bunri が内部で使っている **diffq** は、非商用に限って利用で
 
 上記以外のソフト(`uv.lock` 参照)は網羅していません。
 
+### Bunri に同梱する Bunri Pocket の一式
+
+Bunri には、Bunri Pocket を設置するためのビルド済みの一式(`src/bunri/pocket/bundle/`)を同梱しています。この一式に、第三者のパッケージは含まれません。含まれる場合は、一式の `manifest.json` の `bundled_packages` に名前・バージョン・ライセンスを記録します(今は空です)。
+
 ### Bunri Pocket を設置するときに取得するソフト
 
 `bunri pocket deploy` / `update` は、初回に wrangler とその依存を npm の registry から取得します。取得するバージョンは `src/bunri/pocket/deploy/npm/package-lock.json` に記録したもので固定です。Bunri には同梱しません。この 2 つのコマンドを使わなければ取得しません。

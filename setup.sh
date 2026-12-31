@@ -16,6 +16,8 @@ say()  { printf '\033[1m%s\033[0m\n' "$*"; }
 ok()   { printf '  ✓ %s\n' "$*"; }
 warn() { printf '  ! %s\n' "$*"; }
 
+uv_installed=no
+
 say "Bunri セットアップを開始します"
 
 # --- 1. uv -----------------------------------------------------------------
@@ -33,6 +35,7 @@ else
       warn "uv が PATH に見つかりません。ターミナルを開き直してから再実行してください。"
       exit 1
     }
+    uv_installed=yes
     ok "uv: $(uv --version)"
   else
     warn "中断しました。uv を入れてから再実行してください: https://docs.astral.sh/uv/getting-started/installation/"
@@ -83,3 +86,9 @@ cat <<'DONE'
 
   初回の分離時に、分離モデル(約45MB)が自動ダウンロードされます。
 DONE
+
+# PATH に足したのはこのスクリプトの中だけなので、今のターミナルでは uv が見つからない。
+if [ "$uv_installed" = yes ]; then
+  printf '\n'
+  warn "uv を新しく入れました。ターミナルを開き直してから、このフォルダに移動して make web を実行してください。"
+fi

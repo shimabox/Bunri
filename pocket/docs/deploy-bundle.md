@@ -205,8 +205,6 @@ wrangler の出力は、設定の値を含むことがあるため、成功し�
 
 ### CI での確認
 
-CI は、`pocket/` などが変わったときに、clean な checkout から一式を作り、上の検査をすべて行います。`manifest.json` の SHA-256 を実行結果の Summary に出すため、別の環境で作った一式と同じかを確かめられます。
-
-一式が Bunri に入った後は、`--check` で、入っている一式が今のソースから作ったものと同じことを確かめます。`src/bunri/pocket/bundle/` に一式はまだ入っていないため、今は作成と検査だけを行います。
+CI は、`pocket/` や一式などが変わったときに、clean な checkout で `--check` を実行します。一式を作り直して上の検査をすべて行い、`src/bunri/pocket/bundle/` に入っている一式が、今のソースから作ったものとバイト単位で同じことを確かめます。違えば失敗します。
 
 一式のファイルが変わったときにバージョンも上がっていることは、`scripts/check_pocket_bundle_version.py` で確かめます([Pocket のバージョンの上げ方](releasing.md))。

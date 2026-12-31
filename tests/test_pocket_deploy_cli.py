@@ -182,9 +182,11 @@ def test_a_bundle_that_is_not_a_directory_is_a_wrong_argument(world, terminal, c
     assert not world.out.exists()
 
 
-def test_the_help_marks_the_commands_as_experimental_and_hides_bundle():
+def test_the_help_lists_the_commands_and_hides_bundle():
     listing = CliRunner().invoke(cli.app, ["--help"], env=_ENV).output
-    assert listing.count("(試験的)") == 3
+    assert "試験的" not in listing
+    for command in ("deploy", "update", "deploy-status"):
+        assert command in listing.split()
     for command in ("deploy", "update"):
         output = CliRunner().invoke(cli.app, [command, "--help"], env=_ENV).output
         assert "--bundle" not in output and "--yes" in output

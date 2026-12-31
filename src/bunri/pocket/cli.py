@@ -455,7 +455,7 @@ def deploy_command(
     yes: bool = typer.Option(False, "--yes", help="Skip the first confirmation"),
     bundle: Optional[Path] = _BUNDLE_OPTION,
 ) -> None:
-    """(試験的) Install Bunri Pocket into your own Cloudflare account."""
+    """Install Bunri Pocket into your own Cloudflare account."""
     ui = _TerminalUI()
     with _reporting_failures():
         # A login left by a killed run goes before anything here can refuse.
@@ -490,7 +490,7 @@ def update_command(
     yes: bool = typer.Option(False, "--yes", help="Skip the first confirmation"),
     bundle: Optional[Path] = _BUNDLE_OPTION,
 ) -> None:
-    """(試験的) Update the Bunri Pocket that Bunri installed."""
+    """Update the Bunri Pocket that Bunri installed."""
     ui = _TerminalUI()
     with _reporting_failures():
         # As for `deploy`: a leftover login goes before a value is refused.
@@ -507,6 +507,6 @@ def update_command(
 def deploy_status_command(
     output: Path = typer.Option(Path("out"), "--output", "-o", help="Output directory"),
 ) -> None:
-    """(試験的) Show the installed Bunri Pocket and clean up a leftover login."""
+    """Show the installed Bunri Pocket and clean up a leftover login."""
     with _reporting_failures():
         flow.show_status(output, _TerminalUI())

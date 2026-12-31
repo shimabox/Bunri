@@ -2979,6 +2979,7 @@ def test_connecting_from_the_page_saves_the_settings_without_showing_the_token(t
         page.wait_for_selector("#sw-connect-dialog[open]")
         assert page.locator("#sw-connect-title").text_content() == "Bunri Pocket に接続"
         assert page.locator("#sw-connect-submit").text_content() == "接続する"
+        assert "分からないときは、Bunri Pocket の設定画面で再発行してください" in page.locator("#sw-connect-dialog").text_content()
         assert page.locator("#sw-connect-token").get_attribute("type") == "password"
         assert ".pocket ディレクトリを削除" not in page.locator("#sw-connect-dialog").text_content()
 

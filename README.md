@@ -8,6 +8,8 @@ Bunri (分離, "separation") extracts a single instrument stem (guitar by defaul
 
 音源から特定の楽器パート(まずはギター)の stem を抽出し、練習用パッケージ(その楽器だけ / その楽器を抜いた伴奏 / 原曲 + オフラインで再生できる HTML プレイヤー)を生成するツールです。分離処理はお使いのマシン内で完結し、入力音源がそのまま外部へ送信されることはありません。利用者が CLI の `bunri pocket` または Web UI のアップロード操作を明示的に実行した場合だけ、分離後の MP3 と、既定では原曲を再エンコードした MP3 が、利用者自身の Pocket storage へ送信されます。CLI は `--no-original` で原曲 MP3 を除外でき、Web UI は常に原曲 MP3 を含めます。送信 MP3 は入力ファイルのタグを引き継がず、曲名だけを title に書きますが、Bunri Pocket の manifest には識別子として入力ファイルの SHA-1 が入ります。Web UI も localhost 内だけで動作します。
 
+初めての方は、画面の写真つきの[取扱説明書](https://shimabox.github.io/Bunri/)をご覧ください。Bunri の入れ方から、スマートフォンで聴く方法までを説明しています。
+
 ## クイックスタート
 
 対応 OS は Apple Silicon 搭載 Mac(macOS 14 以降)と Linux です。Intel Mac には対応していません。Windows の方は「[Windows で使う](#windows-で使う)」を見てください(WSL2 経由で使えます)。
@@ -21,7 +23,7 @@ Bunri (分離, "separation") extracts a single instrument stem (guitar by defaul
 
   ```bash
   sudo apt update
-  sudo apt install -y ffmpeg make git curl
+  sudo apt install -y ffmpeg make git curl build-essential
   ```
 
 Python は不要です(`make setup` が自動で用意します)。
@@ -32,6 +34,7 @@ git clone https://github.com/shimabox/Bunri.git
 cd Bunri
 
 # 2. セットアップ(uv / ffmpeg の確認と依存の導入。初回は数分)
+#    uv を新しく入れたときは、終わったらターミナルを開き直し、もう一度このフォルダに移動してから手順 3 へ
 make setup
 
 # 3. 起動 — ブラウザで画面が開くので、曲をドラッグ&ドロップするだけ
@@ -202,9 +205,30 @@ bunri player --all -o out     # 出力先の全パッケージ
 - パッケージ内の全ての抽出対象(ギター、ベースなど)のプレイヤーを書き直します。L/R ボタンは、記録済みの L/R の判定結果に合わせて表示されます。
 - L/R の音声を足すのは `bunri lr-split` です。L/R が無いパッケージに L/R を追加したい場合はそちらを使ってください。
 
+## Bunri Pocket を設置・更新する
+
+Bunri Pocket は、スマートフォンのブラウザーで練習音源を聴くための、利用者自身の Cloudflare アカウントで動かすアプリです。Bunri から設置と更新ができます。手順は[取扱説明書の「Bunri Pocket を用意する」](https://shimabox.github.io/Bunri/#install)で、画面の写真つきで説明しています。
+
+必要なもの:
+
+- Cloudflare のアカウント。R2 の有効化(支払い方法の登録が必要です)と、workers.dev のサブドメインの登録を済ませておきます
+- Node.js 22.19.0 以上(npm を含む)
+
+```bash
+uv run bunri pocket deploy -o out          # 設置する(Bunri との接続まで行います)
+uv run bunri pocket update -o out          # 設置した Bunri Pocket を更新する(先に Bunri を新しくします)
+uv run bunri pocket deploy-status -o out   # URL、バージョン、更新の有無を見る
+```
+
+`update` で更新できるのは、`bunri pocket deploy` で設置し、Bunri と接続している Bunri Pocket だけです。`-o` には、設置したときと同じ出力先を指定します。手動で設置した場合は、[pocket/README.md の「設置と更新」](pocket/README.md#設置と更新)を参照してください。
+
+費用は、Cloudflare から利用者に請求されます。無料の枠がありますが、R2 には使いすぎを自動で止める仕組みがありません。
+
+本体はこのリポジトリの `pocket/` にあり、詳しい使い方は [pocket/README.md](pocket/README.md) にまとめています。
+
 ## Bunri Pocket へ同期する
 
-利用者自身の Bunri Pocket に接続し、生成済みパッケージの MP3 を明示的に同期できます。Bunri Pocket は、スマートフォンのブラウザーで練習音源を聴くための、利用者自身の Cloudflare アカウントで動かすアプリです。本体はこのリポジトリの `pocket/` にあり、使い方は [pocket/README.md](pocket/README.md) にまとめています。
+利用者自身の Bunri Pocket に接続し、生成済みパッケージの MP3 を明示的に同期できます。`bunri pocket deploy` で設置した場合は接続まで済んでいるので、`connect` は要りません。
 
 ```bash
 bunri pocket connect https://your-pocket.example -o out
@@ -313,10 +337,10 @@ wsl --install -d Ubuntu
 
 ```bash
 sudo apt update
-sudo apt install -y ffmpeg make git curl
+sudo apt install -y ffmpeg make git curl build-essential
 git clone https://github.com/shimabox/Bunri.git
 cd Bunri
-make setup
+make setup   # uv を新しく入れたときは、終わったらターミナルを開き直し、もう一度 Bunri のフォルダに移動してから次へ
 make web
 ```
 

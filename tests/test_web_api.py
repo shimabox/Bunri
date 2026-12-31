@@ -3070,7 +3070,7 @@ def _connect_failures():
     from bunri.pocket.http import PocketHTTPError
 
     return {
-        "401": (PocketHTTPError(401, "UNAUTHORIZED", _SHELF_URL), "upload token が違います。Bunri Pocket の設定画面で確認してください。"),
+        "401": (PocketHTTPError(401, "UNAUTHORIZED", _SHELF_URL), "upload token が違います。分からないときは、Bunri Pocket の設定画面で再発行してください。"),
         "404": (PocketHTTPError(404, None, _SHELF_URL), "接続先に Bunri Pocket の API が見つかりません。URL を確認してください。"),
         "500": (PocketHTTPError(500, "INTERNAL", _SHELF_URL), "Bunri Pocket との通信に失敗しました(HTTP 500)。"),
         "os_error": (OSError("getaddrinfo failed for settings-pocket.invalid"), "Bunri Pocket に接続できませんでした。URL を確認してください。"),

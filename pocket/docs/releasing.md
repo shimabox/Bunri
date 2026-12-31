@@ -28,8 +28,6 @@
 python3 scripts/check_pocket_bundle_version.py --base origin/main
 ```
 
-> **今の状態:** 一式はまだ Bunri に入っていません(`src/bunri/pocket/bundle/` は Git の対象外です)。最初の一式を入れるまでは、手順 2 の `make pocket-bundle` は手元の確認だけに使い、一式を commit しません。
-
 ## タグと Release
 
 タグと Release は Bunri のもの(`vX.Y.Z`)に一本化します。Pocket だけのタグや Release は作りません。
