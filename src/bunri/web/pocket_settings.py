@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Callable
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
@@ -104,7 +105,9 @@ async def _read_body(request: Request, headers: dict[str, str] | None = None) ->
     return body
 
 
-def register_pocket_settings_routes(app: FastAPI, out_dir: Path) -> None:
+def register_pocket_settings_routes(app: FastAPI, out_dir: Path, take_lock: Callable[[], SyncLock]) -> None:
+    """`take_lock` acquires the lock for changing the connection."""
+
     def _config_or_409(headers: dict[str, str] | None = None) -> PocketConfig:
         try:
             config = read_config(out_dir)
@@ -122,7 +125,7 @@ def register_pocket_settings_routes(app: FastAPI, out_dir: Path) -> None:
         # Held while the settings are replaced, so a running sync or delete
         # job never has its Pocket swapped underneath it.
         try:
-            lock = SyncLock(out_dir).acquire()
+            lock = take_lock()
         except SyncLockBusy:
             raise HTTPException(status_code=409, detail=_BUSY)
         except OSError:
@@ -254,7 +257,7 @@ def register_pocket_settings_routes(app: FastAPI, out_dir: Path) -> None:
         # Held so the connection of a running sync or delete job is not
         # removed underneath it.
         try:
-            lock = SyncLock(out_dir).acquire()
+            lock = take_lock()
         except SyncLockBusy:
             raise HTTPException(status_code=409, detail=_BUSY)
         except OSError:

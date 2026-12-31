@@ -26,7 +26,7 @@ from bunri.favicon import FAVICON_HREF
 from bunri.registry import REGISTRY
 from bunri.pocket.config import connection_fingerprint, read_config
 from bunri.pocket.http import PocketHTTPClient
-from bunri.pocket.lock import SyncLock, SyncLockBusy
+from bunri.pocket.lock import SyncLockBusy
 from bunri.local_package import package_name_key
 from bunri.pocket.service import (
     PocketServiceError,
@@ -45,6 +45,8 @@ from bunri.web.jobs import (
     SongNotFoundError,
     safe_filename,
 )
+from bunri.web.pocket_deploy import ROUTES as POCKET_DEPLOY_ROUTES
+from bunri.web.pocket_deploy import Launch, PocketDeploy, register_pocket_deploy_routes
 from bunri.web.pocket_settings import register_pocket_settings_routes
 
 # Audio formats plus the mp4/mov video containers, case-insensitive: the
@@ -225,23 +227,32 @@ def _serialize_song(song: Song, pocket_job: Job | None = None) -> dict:
     return result
 
 
-def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
+def create_app(
+    out_dir: Path, runner: Optional[Runner] = None, deploy_launcher: Optional[Launch] = None
+) -> FastAPI:
     """Build a configured FastAPI app. `out_dir` is where practice packages,
     uploads, job records and logs all live (the same directory the `bunri`
     CLI's `-o` points at). `runner` lets tests inject a fake subprocess
-    launcher instead of actually running the CLI (see web/jobs.py)."""
+    launcher instead of actually running the CLI (see web/jobs.py), and
+    `deploy_launcher` does the same for the process that installs a Bunri
+    Pocket (see web/pocket_deploy.py)."""
     out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     store = JobStore(out_dir, runner=runner) if runner is not None else JobStore(out_dir)
 
+    pocket_deploy = PocketDeploy(out_dir, store, deploy_launcher)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        pocket_deploy.begin_cleaning()
         yield
+        pocket_deploy.ask_to_stop()
         # Graceful stop (Ctrl-C / SIGTERM): take the running separation
         # subprocess down with us instead of orphaning it -- see
         # JobStore.shutdown / the sidecar reaping in jobs.py.
         store.shutdown()
+        pocket_deploy.wait_until_stopped()
 
     # Nothing in Bunri uses FastAPI's generated documentation, and its pages
     # would load third-party scripts into the same origin as our own UI.
@@ -254,6 +265,7 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
     )
     app.state.job_store = store
     app.state.out_dir = out_dir
+    app.state.pocket_deploy = pocket_deploy
 
     # The server only ever binds 127.0.0.1, but a browser can still be lured
     # into sending requests here from a hostile page (CSRF) or via DNS
@@ -332,9 +344,14 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
     # middleware, which makes it the outermost: the refusals of the inner ones
     # carry the headers too. Only framing is restricted; what a page or a
     # player loads is not.
+    #
+    # For the same reason, this is where the answers about an installation,
+    # which can hold the code of a login, are kept out of every cache.
     @app.middleware("http")
     async def _refuse_framing(request: Request, call_next):
         response = await call_next(request)
+        if request.scope["path"].startswith(POCKET_DEPLOY_ROUTES):
+            response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
         response.headers["X-Frame-Options"] = "DENY"
         return response
@@ -414,7 +431,8 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
                 return not_found
             return full_path, stat_result
 
-    register_pocket_settings_routes(app, out_dir)
+    register_pocket_settings_routes(app, out_dir, pocket_deploy.lock)
+    register_pocket_deploy_routes(app, pocket_deploy)
 
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 
@@ -685,7 +703,7 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
         if re.fullmatch(r"[0-9a-f]{12}", pocket_song_id) is None:
             raise HTTPException(status_code=400, detail="song ID が不正です。")
         try:
-            sync_lock = SyncLock(out_dir).acquire()
+            sync_lock = pocket_deploy.lock()
         except (OSError, SyncLockBusy) as exc:
             raise HTTPException(status_code=409, detail=safe_error(exc))
         try:
@@ -738,7 +756,7 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
                 ),
             )
         try:
-            sync_lock = SyncLock(out_dir).acquire()
+            sync_lock = pocket_deploy.lock()
         except (OSError, SyncLockBusy) as exc:
             raise HTTPException(status_code=409, detail=safe_error(exc))
         try:
@@ -793,7 +811,7 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
                 )
             digest = song.digest
             try:
-                mutation_lock = SyncLock(out_dir).acquire()
+                mutation_lock = pocket_deploy.lock()
             except (OSError, SyncLockBusy) as exc:
                 raise HTTPException(status_code=409, detail=safe_delete_error(exc))
             try:

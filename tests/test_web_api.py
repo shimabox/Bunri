@@ -22,6 +22,7 @@ from web_client import TestClient
 import bunri.web.app as app_module
 from bunri.web.app import create_app
 from bunri.web.jobs import safe_filename
+from pocket_deploy_worker_launcher import ScriptedLauncher
 from pocket_fake import OTHER_TOKEN as OTHER_POCKET_TOKEN
 from pocket_fake import TOKEN as POCKET_TOKEN
 from pocket_fake import FakePocketClient, running_fake_pocket
@@ -2672,10 +2673,24 @@ def test_a_host_name_only_tests_use_cannot_create_a_job(client):
     assert client.fake_runner.calls == []
 
 
-@pytest.mark.parametrize("endpoint", ["connect", "password-reset", "disconnect"])
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "connect",
+        "password-reset",
+        "disconnect",
+        "deploy-status",
+        "deploy-start",
+        "deploy-password",
+        "deploy-key",
+        "deploy-cancel",
+        "deploy-close",
+    ],
+)
 def test_a_host_name_only_tests_use_cannot_change_the_pocket_settings(settings, endpoint):
     fingerprint = _save_shelf(settings.out_dir)
     before = _config_bytes(settings.out_dir)
+    files = _pocket_files(settings.out_dir)
     headers = {
         "Host": _TEST_ONLY_HOST,
         "Origin": f"http://{_TEST_ONLY_HOST}",
@@ -2685,6 +2700,7 @@ def test_a_host_name_only_tests_use_cannot_change_the_pocket_settings(settings, 
     assert response.status_code == 400
     assert _config_bytes(settings.out_dir) == before
     assert settings.pocket.created == [] and settings.pocket.bodies == []
+    _assert_refused_without_effect(settings, endpoint, response, files)
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "127.0.0.1:8330", "localhost:8330"])
@@ -2856,30 +2872,53 @@ def settings(tmp_path, monkeypatch):
         pocket_settings, "PocketHTTPClient", lambda *args: holder.pocket(*args)
     )
     monkeypatch.setattr(password_module, "CONFIRM_INTERVAL_SECONDS", 0)
-    app = create_app(tmp_path, runner=ApiFakeRunner())
+    holder.launcher = ScriptedLauncher()
+    app = create_app(tmp_path, runner=ApiFakeRunner(), deploy_launcher=holder.launcher)
     with TestClient(app) as c:
         holder.client = c
         holder.out_dir = tmp_path
         yield holder
 
 
-# Every route of the settings that changes something.
+# Every route of the settings that changes something, and all those of an
+# installation: reading its state is a POST too.
 _SETTINGS_ENDPOINTS = {
     "connect": ("POST", "/api/pocket/connect"),
     "password-reset": ("POST", "/api/pocket/password-reset"),
     "disconnect": ("DELETE", "/api/pocket/connection"),
+    "deploy-status": ("POST", "/api/pocket/deploy/status"),
+    "deploy-start": ("POST", "/api/pocket/deploy/start"),
+    "deploy-password": ("POST", "/api/pocket/deploy/password"),
+    "deploy-key": ("POST", "/api/pocket/deploy/key"),
+    "deploy-cancel": ("POST", "/api/pocket/deploy/cancel"),
+    "deploy-close": ("POST", "/api/pocket/deploy/close"),
 }
-_BODY_ENDPOINTS = ["connect", "password-reset"]
+_BODY_ENDPOINTS = [endpoint for endpoint in _SETTINGS_ENDPOINTS if endpoint != "disconnect"]
+# What each answers once the guard let the request through: nobody waits for
+# a password or a key without an installation.
+_PASSED_THE_GUARD = dict.fromkeys(_BODY_ENDPOINTS, 200) | {"deploy-password": 409, "deploy-key": 409}
+
+
+def _settings_body(endpoint: str) -> bytes:
+    from bunri.pocket.password import b64url
+
+    documents = {
+        "connect": {"url": _OTHER_SHELF_URL, "token": OTHER_POCKET_TOKEN},
+        "password-reset": _reset_document(),
+        "deploy-password": {"id": 1},
+        "deploy-key": {"id": 1, "key": b64url(_RESET_KEY)},
+    }
+    return json.dumps(documents.get(endpoint, {})).encode()
 
 
 def _settings_request(settings, endpoint: str, *, headers: dict, fingerprint: str | None = None, content: bytes | None = None):
     method, path = _SETTINGS_ENDPOINTS[endpoint]
-    if endpoint == "connect":
-        body = content if content is not None else json.dumps({"url": _OTHER_SHELF_URL, "token": OTHER_POCKET_TOKEN}).encode()
+    if endpoint == "connect" or endpoint.startswith("deploy-"):
+        body = content if content is not None else _settings_body(endpoint)
         return settings.client.request(method, path, content=body, headers=headers)
     query = f"?pocket_fingerprint={fingerprint}" if fingerprint is not None else ""
     if endpoint == "password-reset":
-        body = content if content is not None else json.dumps(_reset_document()).encode()
+        body = content if content is not None else _settings_body(endpoint)
         return settings.client.request(method, f"{path}{query}", content=body, headers=headers)
     assert endpoint == "disconnect"
     return settings.client.request(method, f"{path}{query}", headers=headers)
@@ -2901,17 +2940,36 @@ def _assert_no_pocket_secrets(response) -> None:
     assert "127.0.0.1:" not in text
 
 
+def _pocket_files(out_dir: Path) -> dict[str, bytes | None]:
+    """Everything below `.pocket`, with the content of the files."""
+    return {
+        str(path.relative_to(out_dir)): path.read_bytes() if path.is_file() else None
+        for path in (out_dir / ".pocket").rglob("*")
+    }
+
+
+def _assert_refused_without_effect(settings, endpoint: str, response, files: dict[str, bytes | None]) -> None:
+    assert settings.launcher.started == []
+    assert _pocket_files(settings.out_dir) == files
+    if endpoint.startswith("deploy-"):
+        assert response.headers["cache-control"] == "no-store"
+
+
+_SETTINGS_MODULES = ("bunri.web.pocket_settings", "bunri.web.pocket_deploy")
+
+
 def _changing_settings_routes(app) -> list[tuple[str, str]]:
-    """The routes of the settings module for anything but a read."""
+    """The routes of the settings modules for anything but a read."""
     return sorted(
         (method, route.path)
         for route in app.routes
-        if getattr(getattr(route, "endpoint", None), "__module__", None) == "bunri.web.pocket_settings"
+        if getattr(getattr(route, "endpoint", None), "__module__", None) in _SETTINGS_MODULES
         for method in (getattr(route, "methods", None) or {"any"}) - {"GET", "HEAD", "OPTIONS"}
     )
 
 
-def test_the_settings_endpoints_are_all_that_change_something(settings):
+@pytest.mark.parametrize("module", _SETTINGS_MODULES)
+def test_the_settings_endpoints_are_all_that_change_something(settings, module):
     """A route missing from the list would not be sent the requests below."""
     app = settings.client.app
     assert _changing_settings_routes(app) == sorted(_SETTINGS_ENDPOINTS.values())
@@ -2919,7 +2977,7 @@ def test_the_settings_endpoints_are_all_that_change_something(settings):
     def added() -> dict:
         return {}
 
-    added.__module__ = "bunri.web.pocket_settings"
+    added.__module__ = module
     app.add_api_route("/api/pocket/added", added, methods=["GET", "PUT"])
     assert set(_changing_settings_routes(app)) - set(_SETTINGS_ENDPOINTS.values()) == {("PUT", "/api/pocket/added")}
 
@@ -2932,6 +2990,7 @@ def test_the_settings_endpoints_are_all_that_change_something(settings):
 def test_pocket_settings_need_this_origin(settings, endpoint, origin):
     fingerprint = _save_shelf(settings.out_dir)
     before = _config_bytes(settings.out_dir)
+    files = _pocket_files(settings.out_dir)
     headers = {"Content-Type": "application/json"}
     if origin is not None:
         headers["Origin"] = origin
@@ -2942,6 +3001,7 @@ def test_pocket_settings_need_this_origin(settings, endpoint, origin):
     assert settings.pocket.created == [] and settings.pocket.bodies == []
     assert _config_bytes(settings.out_dir) == before
     _assert_no_pocket_secrets(response)
+    _assert_refused_without_effect(settings, endpoint, response, files)
 
 
 @pytest.mark.parametrize("endpoint", _BODY_ENDPOINTS)
@@ -2952,6 +3012,7 @@ def test_pocket_settings_need_this_origin(settings, endpoint, origin):
 def test_pocket_settings_with_a_body_need_json(settings, endpoint, content_type):
     fingerprint = _save_shelf(settings.out_dir)
     before = _config_bytes(settings.out_dir)
+    files = _pocket_files(settings.out_dir)
     headers = dict(_SAME_ORIGIN)
     if content_type is not None:
         headers["Content-Type"] = content_type
@@ -2960,6 +3021,7 @@ def test_pocket_settings_with_a_body_need_json(settings, endpoint, content_type)
     assert response.json()["detail"] == "Content-Type は application/json にしてください。"
     assert settings.pocket.created == []
     assert _config_bytes(settings.out_dir) == before
+    _assert_refused_without_effect(settings, endpoint, response, files)
 
 
 @pytest.mark.parametrize("endpoint", _BODY_ENDPOINTS)
@@ -2969,8 +3031,9 @@ def test_pocket_settings_json_passes_the_guard(settings, endpoint, content_type)
     response = _settings_request(
         settings, endpoint, headers={**_SAME_ORIGIN, "Content-Type": content_type}, fingerprint=fingerprint
     )
-    assert response.status_code == 200, response.text
+    assert response.status_code == _PASSED_THE_GUARD[endpoint], response.text
     _assert_no_pocket_secrets(response)
+    assert len(settings.launcher.started) == (endpoint == "deploy-start")
 
 
 def test_pocket_disconnect_passes_the_guard_without_a_content_type(settings):
@@ -2984,8 +3047,8 @@ def test_pocket_disconnect_passes_the_guard_without_a_content_type(settings):
 def test_pocket_settings_refuse_a_body_over_4096_bytes(settings, endpoint, declare_length):
     fingerprint = _save_shelf(settings.out_dir)
     before = _config_bytes(settings.out_dir)
-    document = {"url": _OTHER_SHELF_URL, "token": OTHER_POCKET_TOKEN} if endpoint == "connect" else _reset_document()
-    body = json.dumps(document).encode()
+    files = _pocket_files(settings.out_dir)
+    body = _settings_body(endpoint)
     oversized = body + b" " * (4097 - len(body))
     assert len(oversized) == 4097
     # Without a declared length the body arrives chunked and is counted as read.
@@ -2994,9 +3057,10 @@ def test_pocket_settings_refuse_a_body_over_4096_bytes(settings, endpoint, decla
     assert response.status_code == 413
     assert settings.pocket.created == []
     assert _config_bytes(settings.out_dir) == before
+    _assert_refused_without_effect(settings, endpoint, response, files)
     # One byte less is read and handled.
     accepted = _settings_request(settings, endpoint, headers=_JSON, fingerprint=fingerprint, content=oversized[:-1])
-    assert accepted.status_code == 200, accepted.text
+    assert accepted.status_code == _PASSED_THE_GUARD[endpoint], accepted.text
 
 
 # -- connect ----------------------------------------------------------------
