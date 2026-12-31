@@ -69,7 +69,7 @@ def world(tmp_path, monkeypatch):
 def installed(world):
     tools = world.root / "installed"
     tools.mkdir(exist_ok=True)
-    return ensure_wrangler(find_node("22.0.0"), tools, WRANGLER_VERSION, lambda _message: None)
+    return ensure_wrangler(find_node("22.19.0"), tools, WRANGLER_VERSION, lambda _message: None)
 
 
 def make_wrangler(world, **options):
@@ -99,17 +99,17 @@ def test_the_lockfile_pins_wrangler_with_integrity():
 
 
 def test_node_has_to_be_there_and_recent_enough(world, monkeypatch):
-    assert find_node("22.0.0").node == str(world.cloud.bin / "node")
+    assert find_node("22.19.0").node == str(world.cloud.bin / "node")
     world.cloud.set(node_version="v21.9.9")
     with pytest.raises(DeployError, match="今の版は 21.9.9"):
-        find_node("22.0.0")
+        find_node("22.19.0")
     world.cloud.set(node_version="nonsense")
     with pytest.raises(DeployError, match="版を確かめられません"):
-        find_node("22.0.0")
+        find_node("22.19.0")
     (world.cloud.bin / "npm").unlink()
     monkeypatch.setenv("PATH", str(world.cloud.bin))
     with pytest.raises(DeployError, match="見つかりません"):
-        find_node("22.0.0")
+        find_node("22.19.0")
 
 
 def test_wrangler_is_installed_once_and_found_again(world):

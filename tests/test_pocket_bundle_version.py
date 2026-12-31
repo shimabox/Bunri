@@ -29,7 +29,7 @@ def git(root, *arguments):
     return done.stdout.strip()
 
 
-def manifest(version, content="a", wrangler="4.127.1"):
+def manifest(version, content="a", wrangler="4.177.0"):
     return json.dumps(
         {
             "app": {"name": "bunri-pocket", "version": version},

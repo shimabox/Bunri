@@ -30,9 +30,9 @@ from typing import Any, Callable, Iterator
 
 from pocket_fake import FakePocket, Recorded, Reply, capabilities, error_envelope, running_fake_pocket
 
-WRANGLER_VERSION = "4.127.1"
+WRANGLER_VERSION = "4.177.0"
 # The lowest Node.js that wrangler runs on.
-NODE_MINIMUM = "22.0.0"
+NODE_MINIMUM = "22.19.0"
 ACCOUNT = "0123456789abcdef0123456789abcdef"
 OTHER_ACCOUNT = "fedcba9876543210fedcba9876543210"
 PASSWORD = "correct horse battery"
@@ -304,7 +304,7 @@ class FakeCloudflare:
             path.chmod(0o755)
         self._write(
             {
-                "node_version": "v22.0.0",
+                "node_version": "v22.19.0",
                 "npm": {"mode": "ok", "version": WRANGLER_VERSION},
                 "accounts": [{"id": ACCOUNT, "name": "Example"}],
                 "whoami": "ok",
