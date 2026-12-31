@@ -66,7 +66,7 @@ Bunri が内部で使っている **diffq** は、非商用に限って利用で
 
 ### Bunri Pocket を設置するときに取得するソフト
 
-`bunri pocket deploy` / `update` は、初回に wrangler とその依存を npm の registry から取得します。取得する版は `src/bunri/pocket/deploy/npm/package-lock.json` に記録したもので固定です。Bunri には同梱しません。この 2 つのコマンドを使わなければ取得しません。
+`bunri pocket deploy` / `update` は、初回に wrangler とその依存を npm の registry から取得します。取得するバージョンは `src/bunri/pocket/deploy/npm/package-lock.json` に記録したもので固定です。Bunri には同梱しません。この 2 つのコマンドを使わなければ取得しません。
 
 | パッケージ | バージョン(package-lock.json) | ライセンス | 備考 |
 |---|---|---|---|

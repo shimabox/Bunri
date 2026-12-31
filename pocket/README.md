@@ -36,7 +36,7 @@ node --input-type=module -e 'import{randomBytes,createHash}from"node:crypto";con
 
 > **まだ使えません:** 今の Bunri には設置用の一式が入っていないため、Bunri からの設置と更新はまだ使えません。それまでに設置する場合は、[手動セットアップ手順](docs/phase1a-manual-setup.md)に従います。
 
-稼働中の版は、Bunri Pocket の設定画面の末尾に表示されます。更新した後は PWA を開き直し、設定画面で版が上がったことを確認してください。
+稼働中のバージョンは、Bunri Pocket の設定画面の末尾に表示されます。更新した後は PWA を開き直し、設定画面でバージョンが上がったことを確認してください。
 
 > **実環境検証待ち:** Secrets が再デプロイで維持されることは、後続の実環境検証が終わるまで保証しません。更新前後に3つの Secret 名が設定されていることを値を表示せず確認し、必要なら安全な保管場所から再設定してください。`wrangler.jsonc` の `secrets.required` により、Wrangler は不足した Secret があるデプロイをエラーにします。
 
@@ -82,7 +82,7 @@ node --input-type=module -e 'import{randomBytes,createHash}from"node:crypto";con
 - Android: デプロイ先の HTTPS URL を Chrome で開き、ブラウザーが提示するインストール操作またはメニューからホーム画面へ追加します。
 - iOS / iPadOS: Safari で HTTPS URL を開き、共有メニューからホーム画面へ追加します。
 
-メニュー名や表示条件は OS・ブラウザーの版により異なります。iOS のホーム画面 Web アプリは Safari 本体と Cookie / storage が分かれるため、追加後はホーム画面版を開き、その中でログインしてください。Bunri Pocket はオンライン専用で、認証付き音源をオフライン保存しません。
+メニュー名や表示条件は OS・ブラウザーのバージョンにより異なります。iOS のホーム画面 Web アプリは Safari 本体と Cookie / storage が分かれるため、追加後はホーム画面版を開き、その中でログインしてください。Bunri Pocket はオンライン専用で、認証付き音源をオフライン保存しません。
 
 ## 曲名で探す
 
@@ -111,11 +111,11 @@ Bunri は、楽器の音が左右2か所に分かれて定位している曲で�
 
 L/R がある曲は、L/R を持つ楽器ごとに MP3 が2本増え、その分だけ R2 の使用容量が増えます。
 
-Bunri Pocket を 0.2.x 以前の版へ戻すと、L/R を同期済みの曲は開けなくなります。0.3.0 以降へ再度更新するか、Bunri から曲を削除して再同期すると復旧します。
+Bunri Pocket を 0.2.x 以前のバージョンへ戻すと、L/R を同期済みの曲は開けなくなります。0.3.0 以降へ再度更新するか、Bunri から曲を削除して再同期すると復旧します。
 
 ## プレビュー URL
 
-Bunri Pocket は、Worker の版ごとのプレビュー URL（`<版>-<Worker 名>.<サブドメイン>.workers.dev`）を無効にしています（`wrangler.jsonc` の `preview_urls`）。プレビュー URL は本番と同じ Secrets と R2 バケットにつながり、更新する前の古い版のコードをそのまま動かせるためです。URL を知っている人は、修正済みの不具合が残る古い版から、今の認証設定と曲に対して操作できてしまいます。
+Bunri Pocket は、Worker のバージョンごとのプレビュー URL（`<バージョン>-<Worker 名>.<サブドメイン>.workers.dev`）を無効にしています（`wrangler.jsonc` の `preview_urls`）。プレビュー URL は本番と同じ Secrets と R2 バケットにつながり、更新する前の古いバージョンのコードをそのまま動かせるためです。URL を知っている人は、修正済みの不具合が残る古いバージョンから、今の認証設定と曲に対して操作できてしまいます。
 
 > **実環境検証待ち:** 0.6.1 以降をデプロイしたときに、それより前に作られたプレビュー URL が開けなくなることは未確認です。更新後に、以前のプレビュー URL が開けないことを確認してください。開ける場合は、Cloudflare の Worker の設定画面でプレビュー URL を無効にします。
 
@@ -180,7 +180,7 @@ Bunri Pocket は HTTPS だけで使います。0.7.3 以降、画面の応答に
 - PWA をインストールできない: HTTPS URL を通常の対応ブラウザーで開き、ページを一度読み込んでからブラウザーのメニューを確認します。OS とブラウザーを更新し、iOS / iPadOS では Safari の共有メニューを確認します。インストールできなくてもブラウザー内では利用できます。
 - 曲名で探しても出ない: 漢字の読みや楽器名では探せません。入力欄の × か「絞り込みを解く」で全曲に戻ります。
 - デプロイが失敗する: 最初のエラー、3つの Secret 名、Cloudflare のサービス状態を確認します。値や認証情報を問い合わせ先へ貼らないでください。
-- 更新後も古い版が表示される: 更新が成功していることを確認し、PWA を再読み込みしてから設定画面を開き直します。
+- 更新後も古いバージョンが表示される: 更新が成功していることを確認し、PWA を再読み込みしてから設定画面を開き直します。
 - `bunri pocket connect` が失敗する: Bunri のバージョンを確認します。Bunri Pocket 0.3.0 以降へ新しく接続するには Bunri v0.7.0 以降が必要です。
 
 ## 開発者向け
@@ -200,6 +200,6 @@ make pocket-test   # 型検査と全テスト
 
 `make` を使わない場合は、`pocket/` で `npm ci`、`npm run typecheck`、`npm test`、`npm run dev` を実行します。
 
-版の上げ方は [Pocket の版の上げ方](docs/releasing.md)、Bunri に入れる設置用の一式は [設置用の一式の契約](docs/deploy-bundle.md)を参照してください。ローカル fixture、手動デプロイ、HTTPS preview と実機 PWA 検収の詳細は [手動セットアップ手順](docs/phase1a-manual-setup.md)を参照してください。fixture の値は公開テスト専用で、本番へ転用しないでください。
+バージョンの上げ方は [Pocket のバージョンの上げ方](docs/releasing.md)、Bunri に入れる設置用の一式は [設置用の一式の契約](docs/deploy-bundle.md)を参照してください。ローカル fixture、手動デプロイ、HTTPS preview と実機 PWA 検収の詳細は [手動セットアップ手順](docs/phase1a-manual-setup.md)を参照してください。fixture の値は公開テスト専用で、本番へ転用しないでください。
 
 API とストレージ形式の契約は [プロトコル v1](docs/protocol-v1.md)を参照してください。PWA は Service Worker や認証付き音源のオフライン保存を行いません。開発時もパスワード、derived key、Cookie、Secret をブラウザー storage、URL、Git 管理対象へ保存しないでください。

@@ -68,7 +68,7 @@ def _parse(raw: bytes, whose: str) -> tuple[Any, str]:
     except (ValueError, KeyError, TypeError):
         raise CheckError(f"{whose}一式の manifest.json の形が違います") from None
     if not isinstance(version, str) or VERSION.fullmatch(version) is None:
-        raise CheckError(f"{whose}一式の版が X.Y.Z の形ではありません")
+        raise CheckError(f"{whose}一式のバージョンが X.Y.Z の形ではありません")
     return files, version
 
 
@@ -79,7 +79,7 @@ def _key(version: str) -> tuple[int, ...]:
 def check(base: str) -> str:
     """Return what was found; raise CheckError if it must not be merged."""
     if not base:
-        return "注記: 比べる相手の commit が無いため、版の上げ忘れは確かめていません"
+        return "注記: 比べる相手の commit が無いため、バージョンの上げ忘れは確かめていません"
     before, now = _base_manifest(base), _current_manifest()
     if now is None:
         if before is not None:
@@ -93,14 +93,14 @@ def check(base: str) -> str:
         return f"一式のファイルは変わっていません: {new_version}"
     if _key(new_version) <= _key(old_version):
         raise CheckError(
-            f"一式のファイルが変わっていますが、版が上がっていません({old_version} → {new_version})。"
-            "pocket/ で npm version X.Y.Z --no-git-tag-version を実行して版を上げ、make pocket-bundle で作り直します"
+            f"一式のファイルが変わっていますが、バージョンが上がっていません({old_version} → {new_version})。"
+            "pocket/ で npm version X.Y.Z --no-git-tag-version を実行してバージョンを上げ、make pocket-bundle で作り直します"
         )
-    return f"一式のファイルが変わり、版も上がっています: {old_version} → {new_version}"
+    return f"一式のファイルが変わり、バージョンも上がっています: {old_version} → {new_version}"
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Bunri Pocket の一式が変わったときに、版も上がっていることを確かめます。")
+    parser = argparse.ArgumentParser(description="Bunri Pocket の一式が変わったときに、バージョンも上がっていることを確かめます。")
     parser.add_argument("--base", required=True, help="比べる相手の commit。空なら比べずに合格する")
     args = parser.parse_args()
     try:

@@ -439,6 +439,6 @@ def test_an_update_needs_a_finished_installation(world, tmp_path):
 
 def test_an_unreadable_version_stops_the_update(world):
     world.deployment.script("GET", "upload/capabilities", (401, {}, error_envelope("UNAUTHENTICATED")))
-    with pytest.raises(DeployError, match="版を読み取れませんでした"):
+    with pytest.raises(DeployError, match="バージョンを読み取れませんでした"):
         world.update(ScriptedUI())
     assert world.cloud.commands == []

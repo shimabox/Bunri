@@ -113,9 +113,9 @@ def find_node(minimum: str) -> NodeTools:
     except (OSError, ValueError, subprocess.TimeoutExpired):
         version, recent = None, False
     if version is None:
-        raise DeployError("node", f"Node.js の版を確かめられません。{minimum} 以上が必要です。{_NODE_HINT}")
+        raise DeployError("node", f"Node.js のバージョンを確かめられません。{minimum} 以上が必要です。{_NODE_HINT}")
     if not recent:
-        raise DeployError("node", f"Node.js {minimum} 以上が必要です(今の版は {version})。{_NODE_HINT}")
+        raise DeployError("node", f"Node.js {minimum} 以上が必要です(今のバージョンは {version})。{_NODE_HINT}")
     return NodeTools(node, npm)
 
 
@@ -192,7 +192,7 @@ def ensure_wrangler(
             shutil.copyfile(NPM_DIR / name, project / name)
         _npm_ci(tools, project, home, starting)
         if _installed_version(project) != version:
-            raise DeployError("tools", "導入された wrangler の版が、想定と違います。もう一度実行してください。")
+            raise DeployError("tools", "導入された wrangler のバージョンが、想定と違います。もう一度実行してください。")
         if final.is_symlink():
             final.unlink()
         elif final.exists():
