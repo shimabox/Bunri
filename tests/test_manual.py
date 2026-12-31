@@ -18,6 +18,7 @@ _DOCS = _REPO_ROOT / "docs"
 skip_module_without(_DOCS)
 _MANUAL = _DOCS / "manual"
 _COMMAND = "bunri pocket "
+_REPOSITORY = "https://github.com/shimabox/Bunri/blob/main/"
 
 
 class _Page(HTMLParser):
@@ -75,6 +76,15 @@ def test_links_within_the_page_lead_somewhere(page: _Page) -> None:
     within = {link[1:] for link in links if link.startswith("#")}
     assert within and within - set(ids) == set()
     assert [link for link in links if not link.startswith(("#", "https://"))] == []
+
+
+def test_links_into_the_repository_lead_somewhere(page: _Page) -> None:
+    links = [link.removeprefix(_REPOSITORY) for link in page.values("a", "href") if link.startswith(_REPOSITORY)]
+    assert links
+    for link in links:
+        path, _, name = link.partition("#")
+        assert (_REPO_ROOT / path).is_file(), link
+        assert not name or f'<a name="{name}"></a>' in (_REPO_ROOT / path).read_text(encoding="utf-8"), link
 
 
 def test_nothing_is_loaded_from_another_site(page: _Page) -> None:
