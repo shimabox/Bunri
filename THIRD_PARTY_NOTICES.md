@@ -70,16 +70,16 @@ Bunri が内部で使っている **diffq** は、非商用に限って利用で
 
 | パッケージ | バージョン(package-lock.json) | ライセンス | 備考 |
 |---|---|---|---|
-| wrangler | 4.127.1 | MIT OR Apache-2.0 | Cloudflare の CLI。<https://github.com/cloudflare/workers-sdk> |
-| miniflare | 5.20260828.0-alpha | MIT | <https://github.com/cloudflare/workers-sdk> |
-| workerd | 1.20260828.1 | Apache-2.0 | OS ごとの実行ファイル(`@cloudflare/workerd-*`)を含む。<https://github.com/cloudflare/workerd> |
-| esbuild | 0.28.1 | MIT | OS ごとの実行ファイル(`@esbuild/*`)を含む。<https://github.com/evanw/esbuild> |
-| sharp | 0.35.2 | Apache-2.0 | OS ごとの `@img/sharp-*` には、LGPL-3.0-or-later の部分を含むものがある。<https://github.com/lovell/sharp> |
-| libvips(`@img/sharp-libvips-*`) | 1.3.1 | LGPL-3.0-or-later | sharp が使う。<https://github.com/lovell/sharp-libvips> |
+| wrangler | 4.177.0 | MIT OR Apache-2.0 | Cloudflare の CLI。<https://github.com/cloudflare/workers-sdk> |
+| miniflare | 5.20261217.1 | MIT | <https://github.com/cloudflare/workers-sdk> |
+| workerd | 1.20261217.1 | Apache-2.0 | OS ごとの実行ファイル(`@cloudflare/workerd-*`)を含む。<https://github.com/cloudflare/workerd> |
+| esbuild | 0.28.2 | MIT | OS ごとの実行ファイル(`@esbuild/*`)を含む。<https://github.com/evanw/esbuild> |
+| sharp | 0.35.5 | Apache-2.0 | OS ごとの `@img/sharp-*` には、LGPL-3.0-or-later の部分を含むものがある。<https://github.com/lovell/sharp> |
+| libvips(`@img/sharp-libvips-*`) | 1.3.4 | LGPL-3.0-or-later | sharp が使う。<https://github.com/lovell/sharp-libvips> |
 | unenv | 2.0.0-rc.24 | MIT | <https://github.com/unjs/unenv> |
-| undici | 7.29.0 | MIT | <https://github.com/nodejs/undici> |
+| undici | 8.13.1 | MIT | <https://github.com/nodejs/undici> |
 
-ライセンスは、各パッケージの `package.json` と `package-lock.json` の記載から確認しました(確認日: 2026-12-27)。手元の環境に導入されない OS 用のパッケージは、`package-lock.json` の記載だけで確認しています。上記以外の依存は `package-lock.json` を参照してください。
+ライセンスは、各パッケージの `package.json` と `package-lock.json` の記載から確認しました(確認日: 2026-12-31)。手元の環境に導入されない OS 用のパッケージは、`package-lock.json` の記載だけで確認しています。上記以外の依存は `package-lock.json` を参照してください。
 
 ### Bunri Pocket 本体の開発に使うソフト
 
