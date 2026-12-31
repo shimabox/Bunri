@@ -118,6 +118,14 @@ describe("PWA assets", () => {
     expect(headers).toContain("X-Frame-Options: DENY");
   });
 
+  it("keeps browsers on HTTPS for one year on every static response without covering subdomains or preloading", async () => {
+    const headers = await readFile(new URL("../../public/_headers", import.meta.url), "utf8");
+    const allPaths = /^\/\*\n((?:[ \t]+.*\n)+)/m.exec(headers)?.[1] ?? "";
+    expect(allPaths.split("\n").map((line) => line.trim())).toContain("Strict-Transport-Security: max-age=31536000");
+    expect(headers.match(/Strict-Transport-Security/gi)).toHaveLength(1);
+    expect(headers).not.toMatch(/includeSubDomains|preload/i);
+  });
+
   it("uses one audio element and no service worker registration", async () => {
     const html = await readFile(new URL("../../public/index.html", import.meta.url), "utf8");
     const app = await readFile(new URL("../../public/app.js", import.meta.url), "utf8");

@@ -4,7 +4,9 @@ import type { ObjectStore } from "../storage/object-store";
 import { isPreconditionFailure } from "../storage/object-store";
 
 export interface ThrottleState { version: number; failures: number; not_before: string | null; updated_at: string }
-export interface ReservedAttempt { state: ThrottleState; etag: string; nowMs: number }
+// A null ETag marks a state that is not stored yet; reserving the attempt creates it.
+export interface ThrottleSnapshot { state: ThrottleState; etag: string | null }
+export interface ReservedAttempt { key: string; state: ThrottleState; etag: string; nowMs: number }
 
 export class ThrottleError extends Error {}
 export class ThrottleReservationConflict extends Error {}
@@ -14,10 +16,22 @@ export function backoffSeconds(failures: number): number {
   return Math.min(60, 2 ** Math.max(0, failures - 1));
 }
 
-export async function readThrottle(store: ObjectStore): Promise<{ state: ThrottleState; etag: string }> {
+export async function readThrottle(store: ObjectStore, key = THROTTLE_KEY): Promise<{ state: ThrottleState; etag: string }> {
+  const stored = await readStoredThrottle(store, key);
+  if (stored === null) throw new ThrottleError();
+  return stored;
+}
+
+// Only a missing object counts as the initial state. A failed read or an invalid state still fails closed.
+export async function readThrottleOrInitial(store: ObjectStore, key: string, now: Date): Promise<ThrottleSnapshot> {
+  return await readStoredThrottle(store, key) ?? { state: initialThrottle(now.toISOString()), etag: null };
+}
+
+async function readStoredThrottle(store: ObjectStore, key: string): Promise<{ state: ThrottleState; etag: string } | null> {
   let result;
-  try { result = await store.get(THROTTLE_KEY); } catch { throw new ThrottleError(); }
-  if (result === null || isPreconditionFailure(result)) throw new ThrottleError();
+  try { result = await store.get(key); } catch { throw new ThrottleError(); }
+  if (result === null) return null;
+  if (isPreconditionFailure(result)) throw new ThrottleError();
   try {
     const state = JSON.parse(await new Response(result.body).text()) as unknown;
     if (!validThrottle(state)) throw new Error();
@@ -48,8 +62,9 @@ export function retryAfter(state: ThrottleState, nowMs: number): number | undefi
 
 export async function reserveAttempt(
   store: ObjectStore,
-  current: { state: ThrottleState; etag: string },
+  current: ThrottleSnapshot,
   nowMs: number,
+  key = THROTTLE_KEY,
 ): Promise<ReservedAttempt> {
   const failures = effectiveFailures(current.state, nowMs);
   const state: ThrottleState = {
@@ -60,13 +75,13 @@ export async function reserveAttempt(
   };
   let result;
   try {
-    result = await store.put(THROTTLE_KEY, stableJson(state), {
+    result = await store.put(key, stableJson(state), {
       contentType: "application/json; charset=utf-8",
-      onlyIf: { etagMatches: current.etag },
+      onlyIf: current.etag === null ? { doesNotExist: true } : { etagMatches: current.etag },
     });
   } catch { throw new ThrottleError(); }
   if (isPreconditionFailure(result)) throw new ThrottleReservationConflict();
-  return { state, etag: result.etag, nowMs };
+  return { key, state, etag: result.etag, nowMs };
 }
 
 export async function commitReservedAttempt(store: ObjectStore, success: boolean, reservation: ReservedAttempt): Promise<void> {
@@ -78,7 +93,7 @@ export async function commitReservedAttempt(store: ObjectStore, success: boolean
   };
   let result;
   try {
-    result = await store.put(THROTTLE_KEY, stableJson(desired), {
+    result = await store.put(reservation.key, stableJson(desired), {
       contentType: "application/json; charset=utf-8",
       onlyIf: { etagMatches: reservation.etag },
     });

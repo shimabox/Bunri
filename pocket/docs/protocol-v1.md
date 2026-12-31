@@ -14,6 +14,7 @@ manifest の minor の履歴は次のとおりです。Worker は検証を minor
 ```text
 _system/auth.json
 _system/login_throttle.json
+_system/reauth_throttle.json
 library.json
 tracks/<song-id>/manifest.json
 tracks/<song-id>/original.mp3
@@ -110,7 +111,7 @@ session cookie は `bp_session=v1.<payload-base64url>.<signature-base64url>` で
 
 `POST /api/v1/setup/complete` は同一 origin の `Origin`、有効な `bp_setup`、同じ bounded JSON 契約を要求し、正確に `{"derived_key":"<32-byte-base64url>"}` だけを受け取ります。Worker は独立した32-byteの `PASSWORD_PEPPER` と `SESSION_HMAC_KEY` を検証し、upload tokenを生成して、既存 auth v1 schemaどおりの完成形を `_system/auth.json` へ create-if-absent で書きます。条件付き作成が成功した場合だけ upload tokenを一度返し、通常 session Cookieを発行して setup Cookieを消去します。競合の敗者には upload tokenを返しません。無条件 PUT、既存 auth の上書き、存在確認後の無条件 PUTへのフォールバックは禁止します。
 
-Web setup は auth 不在確認後、`_system/login_throttle.json` が不在なら正規初期値を create-if-absent で作り、作成結果にかかわらず正本を再読込してCASへ進みます。Worker が欠損 throttle を作成できるのは setup routeだけであり、通常ログインの欠損時 fail closed は維持します。`authorize` は通常の password 検証と同じ固定 logical key の `LOGIN_RATE_LIMITER` と同じ R2 CAS throttleを共有し、成功時の reset commit後にだけ setup Cookieを発行します。第三者が不正試行を継続すると、正当な所有者も共有 throttleの最大60秒の backoff中は待たされる可能性があります。256-bit setup tokenを主防御とし、この短時間の妨害リスクを許容します。
+Web setup は auth 不在確認後、`_system/login_throttle.json` が不在なら正規初期値を create-if-absent で作り、作成結果にかかわらず正本を再読込してCASへ進みます。この login の状態が欠損しているときに Worker が作成できるのは setup routeだけであり、通常ログインの欠損時 fail closed は維持します。もう1つの状態 `_system/reauth_throttle.json` は setup では作らず、cookie を確かめた後の試行の予約が作ります（「ログインの流量制御」を参照）。`authorize` は login と同じ固定 logical key の `LOGIN_RATE_LIMITER` と同じ R2 CAS throttleを共有し、成功時の reset commit後にだけ setup Cookieを発行します。第三者が失敗を続ける間、正当な所有者の `authorize` も通りません。失敗が止まれば、最大60秒で元に戻ります。256-bit setup tokenを主防御とし、これを許容します。
 
 login、logout、全端末 logout、upload token 再発行、閲覧パスワードの変更には、request URL の origin と正確に一致する `Origin` が必要です。upload method、曲削除、閲覧パスワードの再設定では CLI client のために Origin の欠落を許可しますが、指定された cross-origin value は拒否します。CORS は有効にしません。Cookie と Bearer の権限を組み合わせることはありません。Cookie は read と security operation、Bearer token は upload、曲削除、閲覧パスワードの再設定に使用します。非ブラウザクライアントには、運用時に識別できる `User-Agent` の送信を推奨しますが、これは必須要件ではありません。ブラウザ PWA は `User-Agent` を任意設定せず、ブラウザが送信する値を使用します。
 
@@ -171,7 +172,7 @@ Worker は次の順に検証し、最初に該当した応答を返します。
 
 Bearer token、derived key、要求本文は、ログ、応答、R2 へ出しません。R2 に残るのは `password_mac.digest` だけです。derived key の buffer は MAC の計算後にゼロで上書きします。
 
-この route は password を推測する経路ではないため、login の流量制御には参加しません。`_system/login_throttle.json` と `LOGIN_RATE_LIMITER` を読まず、書き換えません。
+この route は password を推測する経路ではないため、流量制御のどちらの枠にも参加しません。2つの状態（`_system/login_throttle.json` と `_system/reauth_throttle.json`）も、`LOGIN_RATE_LIMITER` の2つの鍵（`api-v1-session` と `api-v1-reauth`）も読まず、書き換えません。
 
 クライアント（Bunri）は次の手順で実行します。
 
@@ -188,7 +189,7 @@ Bearer token、derived key、要求本文は、ログ、応答、R2 へ出しま
 
 ### 閲覧パスワードの変更（PWA から）
 
-`POST /api/v1/password/change` は、login 中の所有者が PWA の設定画面から、今の password を確認したうえで閲覧パスワードを置き換える操作です。再設定が upload token だけで認証し、今の password を知らなくても実行できるのに対して、変更は有効な cookie に加えて今の password の証明を要求し、その証明は login の流量制御に参加します。曲、library、upload token は変えません。成功すると発行済みの cookie をすべて無効にし、要求した端末にだけ新しい cookie を返すので、ほかの端末だけが logout されます。Worker は平文の password を受け取らず、今の password と新しい password の derived key、公開 parameter だけを受け取ります。
+`POST /api/v1/password/change` は、login 中の所有者が PWA の設定画面から、今の password を確認したうえで閲覧パスワードを置き換える操作です。再設定が upload token だけで認証し、今の password を知らなくても実行できるのに対して、変更は有効な cookie に加えて今の password の証明を要求し、その証明は login とは別に、cookie を確かめた後の証明の枠で数えます（「ログインの流量制御」を参照）。曲、library、upload token は変えません。成功すると発行済みの cookie をすべて無効にし、要求した端末にだけ新しい cookie を返すので、ほかの端末だけが logout されます。Worker は平文の password を受け取らず、今の password と新しい password の derived key、公開 parameter だけを受け取ります。
 
 要求は次のとおりです。
 
@@ -215,20 +216,20 @@ Worker は次の順に検証し、最初に該当した応答を返します。
 2. `Origin` の欠落または不一致は 403 `ORIGIN_MISMATCH`
 3. `_system/auth.json` が存在しない、または破損・未完成・未対応なら 503 `AUTH_UNAVAILABLE`、R2 の読み取り失敗は 503 `STORAGE_UNAVAILABLE`。変更は auth を作成も修復もしません
 4. cookie の欠落、不正、generation 不一致は 401 `UNAUTHENTICATED` と、`bp_session` を消去する `Set-Cookie`
-5. `LOGIN_RATE_LIMITER` が拒否すれば 429 `RATE_LIMITED` と `Retry-After: 10`。binding error は secret を含めずに記録して続行します
+5. `LOGIN_RATE_LIMITER` が鍵 `api-v1-reauth` を拒否すれば 429 `RATE_LIMITED` と `Retry-After: 10`。binding error は secret を含めずに記録して続行します
 6. `Content-Type` が正確に `application/json` でなければ 415 `UNSUPPORTED_MEDIA_TYPE`。`Content-Length` の欠落は 411 `LENGTH_REQUIRED`、不正または正でない値は 400 `BAD_REQUEST`、4096 を超える宣言は body を読まずに 413 `PAYLOAD_TOO_LARGE`
-7. throttle の読み取り失敗は 503 `STORAGE_UNAVAILABLE`。待機中なら、認証情報を比較せずに 429 `LOGIN_THROTTLED` と整数の `Retry-After`
+7. `_system/reauth_throttle.json` を読みます。読み取り失敗と、破損した状態は 503 `STORAGE_UNAVAILABLE`。無ければ初期値とみなし、ここでは作りません。12 の予約の書き込みが create-if-absent で作ります。待機中なら、認証情報を比較せずに 429 `LOGIN_THROTTLED` と整数の `Retry-After`
 8. 実際の body が 4096 byte を超える場合は 413 `PAYLOAD_TOO_LARGE`。実際の長さが宣言と一致しない、JSON として parse できない、キーに過不足がある、値の型が異なる場合は 400 `BAD_REQUEST`
 9. `kdf.name`、`kdf.iterations`、`kdf.dk_len` のいずれかが固定値（`PBKDF2-HMAC-SHA256`、600000、32）と一致しなければ 422 `UNSUPPORTED_KDF`
 10. `kdf.salt` が正準な base64url の 16 byte でない、または `derived_key` か `current_derived_key` が正準な base64url の 32 byte でなければ 400 `BAD_REQUEST`
 11. `PASSWORD_PEPPER` を 32 byte に decode できなければ 503 `AUTH_UNAVAILABLE`。試行を予約する前に検査するため、設定の不備で backoff は進みません
-12. throttle の試行を予約します。同じ ETag に対する予約競合の敗者は 429 `LOGIN_THROTTLED`、R2 の失敗は 503 `STORAGE_UNAVAILABLE`
+12. `_system/reauth_throttle.json` に試行を予約します。状態が無ければ、この書き込みが作成を兼ねます。同じ ETag に対する予約競合と、同時の作成の敗者は 429 `LOGIN_THROTTLED`、R2 の失敗は 503 `STORAGE_UNAVAILABLE`
 13. `current_derived_key` に pepper の HMAC-SHA256 を適用し、`password_mac.digest` と定数時間比較して、結果を一度だけ commit します。commit の競合は 503 `STORAGE_UNAVAILABLE`、不一致は 401 `INVALID_CREDENTIALS` です。この 401 は cookie を消去せず、auth を変えません
 14. 新しい `derived_key` から password MAC を計算します
 15. conditional put で auth を更新します。再評価のたびに cookie と今の password の MAC を確かめ直し、通らなければ書き込まずに 401 を返します。session generation が `Number.MAX_SAFE_INTEGER` に達していれば 503 `AUTH_UNAVAILABLE`、CAS の再評価が上限に達した場合と R2 の書き込み失敗は 503 `STORAGE_UNAVAILABLE`
 16. 204 と新しい `bp_session`
 
-5 から 7 と、12 から 13 は、login と upload token 再発行の password 証明と同じ処理です。8 は再設定と同じく、実際の長さと宣言の一致まで検査します。`SESSION_HMAC_KEY` を decode できない場合は、ほかの cookie 認証の route と同じく 4 の検証が通らず 401 `UNAUTHENTICATED` になります。
+5 から 7 と、12 から 13 は、upload token 再発行の password 証明と同じ処理で、同じ枠を使います。login は同じ手順を別の枠で行い、状態が無ければ fail closed にします。8 は再設定と同じく、実際の長さと宣言の一致まで検査します。`SESSION_HMAC_KEY` を decode できない場合は、ほかの cookie 認証の route と同じく 4 の検証が通らず 401 `UNAUTHENTICATED` になります。
 
 成功時に `_system/auth.json` で変わるのは、再設定と同じ次の3つだけです。
 
@@ -265,15 +266,35 @@ derived key、要求本文は、ログ、応答、R2 へ出しません。応答
 
 ## ログインの流量制御
 
-`_system/login_throttle.json` は setup によって事前作成され、`version`、`failures`、`not_before`、`updated_at` を含みます。状態が存在しない、破損している、またはアクセス不能な場合は fail closed とし、Worker が作成することはありません。
+password 証明と setup token の試行は、2つの枠に分けて数えます。cookie を持たない者の失敗が、login 済みの所有者の操作を止めないようにするためです。
 
-失敗した試行には、1、2、4、8、16、32、60秒の backoff を使用し、上限を60秒とします。15分間操作がない場合、履歴をリセットします。待機中は認証情報を比較しません。待機判定を通過した要求は、認証情報を比較する前に、取得した raw ETag を正確な CAS condition として `not_before` を次の backoff まで進めて試行を予約します。同じ ETag に対する予約競合の敗者は認証情報を比較せず、429 `LOGIN_THROTTLED` を返します。予約後に評価した失敗または成功は、予約で得た新しい raw ETag を条件として一度だけ commit し、競合時は再試行せず 503 `STORAGE_UNAVAILABLE` として fail closed にします。予約と commit の各書き込みでは、`updated_at` を現在時刻と直前状態の `updated_at` + 1ミリ秒の大きい方にして、状態遷移ごとに厳密に増加させます。成功時は reset の commit 後にだけ cookie を発行します。global state によって単独の所有者に対する短時間の lockout DoS が可能になりますが、これは Phase 1a で許容します。
+| 枠 | 対象の route | R2 の状態 | `LOGIN_RATE_LIMITER` の鍵 | 状態が無いとき |
+|---|---|---|---|---|
+| login | `POST /api/v1/session`、`POST /api/v1/setup/authorize` | `_system/login_throttle.json` | `api-v1-session` | 503 `STORAGE_UNAVAILABLE`。作れるのは setup だけ |
+| 再認証 | `POST /api/v1/upload-token/rotate`、`POST /api/v1/password/change` | `_system/reauth_throttle.json` | `api-v1-reauth` | 初期値とみなし、試行の予約が create-if-absent で作る |
 
-login と upload token 再発行の password 証明、閲覧パスワードの変更における今の password の証明は、同じ `_system/login_throttle.json` と同じ固定 logical key の `LOGIN_RATE_LIMITER` binding を共有します。endpoint を替えても試行回数は増えません。binding は10秒あたり20 request という外側の緩い防御を提供します。これは security state ではありません。binding error は secret を含めずに記録し、R2 CAS の処理を続行します。
+再認証の枠の状態と鍵に触れるのは、`Origin` の検査と cookie の検証を通った要求だけです。通らない要求は、状態を読まず、書かず、作らず、`api-v1-reauth` の鍵で binding を呼びません。
 
-閲覧パスワードの再設定は password 証明を行わないため、この throttle にも binding にも参加しません。待機中でも再設定は成功し、throttle の状態は変わりません。そのため、再設定の直前に login が失敗していた場合、その backoff（最大60秒）は再設定後も残り、待機が明けるまで新しい password での login も 429 `LOGIN_THROTTLED` になります。
+どちらの状態も `version`、`failures`、`not_before`、`updated_at` を含みます。login の状態は setup が事前に作成します。再認証の状態は setup も利用者も作らず、最初の upload token 再発行か閲覧パスワードの変更のときに、Worker が作ります。0.7.2 以前から使っている設置にはこの object が無く、それが正常です。待機の判定では読むだけで、比較の前の予約が作成を兼ねるため、本文の形が不正な要求が状態を作ることはありません。同時の作成に負けた要求は、予約競合の敗者と同じに扱います。どちらの枠でも、状態が破損している、またはアクセス不能な場合は 503 `STORAGE_UNAVAILABLE` の fail closed とし、上書きも修復もしません。
+
+2つの枠は同じ規則で数えます。失敗した試行には、1、2、4、8、16、32、60秒の backoff を使用し、上限を60秒とします。15分間操作がない場合、履歴をリセットします。待機中は認証情報を比較しません。待機判定を通過した要求は、認証情報を比較する前に、取得した raw ETag を正確な CAS condition として `not_before` を次の backoff まで進めて試行を予約します。同じ ETag に対する予約競合の敗者は認証情報を比較せず、429 `LOGIN_THROTTLED` を返します。予約後に評価した失敗または成功は、予約で得た新しい raw ETag を条件として一度だけ commit し、競合時は再試行せず 503 `STORAGE_UNAVAILABLE` として fail closed にします。予約と commit の各書き込みでは、`updated_at` を現在時刻と直前状態の `updated_at` + 1ミリ秒の大きい方にして、状態遷移ごとに厳密に増加させます。成功時は reset の commit 後にだけ、cookie の発行、token の再発行、password の変更へ進みます。
+
+1つの枠で認証情報を比較できる回数は、失敗だけが続く場合、最初の31秒に6回、その後は60秒に1回で、1日に最大1,445回です。15分のリセットを使っても、これより増えません。この回数は、結果が返る試行の上限です。予約した後の commit の書き込みに失敗した試行は、失敗数には加わりませんが、認証情報が正しくても誤っていても同じ 503 `STORAGE_UNAVAILABLE` になり、比較の結果を返しません。cookie を持たない者が使えるのは login の枠だけです。有効な cookie を持つ者は2つの枠を使えるため、1日に最大2,890回になります。upload token 再発行と閲覧パスワードの変更は同じ枠を共有するので、この2つの間で route を替えても試行は増えません。所有者の認証が成功すると、その枠の失敗数は0に戻ります。
+
+どちらの枠も、送信元ごとではなく全体で1つの状態を持ちます。比較の回数を全体で縛ることを優先した結果として、次の制約が残ります。
+
+- URL を知る第三者が失敗を続ける間、cookie を持たない端末からは login できません。新しい端末、cookie の期限が切れた端末、全端末 logout・閲覧パスワードの変更・再設定の後に login し直す端末が当たります
+- その間も、login 済みの端末での閲覧、その端末からの upload token 再発行・閲覧パスワードの変更・全端末 logout、Bearer 認証の upload・曲削除・再設定は使えます。ただし、全端末 logout か再設定をすると、所有者の端末も login し直せなくなります
+- 有効な cookie を持つ者が失敗を続けると、再認証の枠も待機になります。全端末 logout か再設定でその cookie を無効にできますが、所有者の端末も login し直す必要があります
+- 失敗が止まれば、最大60秒で元に戻ります
+
+`LOGIN_RATE_LIMITER` binding は、鍵ごとに10秒あたり20 request という外側の緩い防御を提供します。これは security state ではありません。binding error は secret を含めずに記録し、R2 CAS の処理を続行します。
+
+閲覧パスワードの再設定は password 証明を行わないため、どちらの枠の状態にも binding にも参加しません。待機中でも再設定は成功し、2つの状態は変わりません。そのため、再設定の直前に login が失敗していた場合、login の枠の backoff（最大60秒）は再設定後も残り、待機が明けるまで新しい password での login も 429 `LOGIN_THROTTLED` になります。
 
 ## API
+
+静的ファイル（PWA の画面）の応答には `Strict-Transport-Security: max-age=31536000` を付けます。`includeSubDomains` と `preload` は付けません。API の応答には付けず、Worker は要求の scheme を検査しません。
 
 prefix は `/api/v1/` です。未知の route は 404 を返します。既知の route に対する未対応 method は 405 と `Allow` を返します。JSON response は、private read response を除き、`Content-Type: application/json; charset=utf-8` と `Cache-Control: no-store` を使用します。error は次の形式です。
 
@@ -313,6 +334,8 @@ prefix は `/api/v1/` です。未知の route は 404 を返します。既知�
 | 503 | `AUTH_UNAVAILABLE` | auth object が存在しない、破損、未完成、または未対応 |
 | 503 | `STORAGE_UNAVAILABLE` | R2 failure、throttle の不正、CAS retry の上限到達、または削除後処理を完了・確認できない |
 
+429 の2つの code は、login の枠と再認証の枠のどちらでも同じです。
+
 | メソッドとパス | 認証情報 | 成功時 |
 |---|---|---:|
 | `GET /api/v1/auth/params` | なし | 200 |
@@ -341,9 +364,13 @@ login と upload token 再発行の JSON には `Content-Type: application/json`
 
 閲覧パスワードの変更の JSON は同じ header の契約に従いますが、`current_derived_key`、`kdf`、`derived_key` の3キーを含み、再設定と同じく実際の body の長さが宣言した length と一致することまで検査します。
 
+`DELETE /api/v1/session` は、要求元の `bp_session` を消去する `Set-Cookie` を返すだけで、R2 は書き換えません。同じ値の Cookie は、期限が切れるか `session_generation` が更新されるまで有効です。
+
 `DELETE /api/v1/sessions` は有効な Cookie と same-origin の `Origin` を要求し、password 再入力は要求しません。成功時は `_system/auth.json` の `session_generation` を1増やし、空 body の204と要求元の `bp_session` を消去する `Set-Cookie` を返します。更新は取得時の raw ETag を用いた conditional put とし、未知 field と upload token verifier を保持します。競合時は最新設定を読み直して最大8回再評価します。別の全端末 logout が先行して要求元 Cookie がすでに無効なら、目的達成済みとして generation を二重加算せず204を返します。応答が失われても、次の認証 API が401なら操作は完了済みとして扱えます。generation 上限、storage 障害、retry 上限は既存の503 error envelope で fail closed にします。
 
-`POST /api/v1/upload-token/rotate` は有効な Cookie、same-origin の `Origin`、正しい password 証明をすべて要求します。成功時は `{"schema_version":1,"upload_token":"<unpadded-base64url>"}` を返します。token は `crypto.getRandomValues()` の32 byteから生成し、UTF-8 token string の SHA-256だけを `upload_token_hash` に保存します。raw ETag を使った CAS 競合時は最新 generation と未知 field を保持して再試行し、最大8回で打ち切ります。生 token は CAS 成功応答に一度だけ現れ、保存しません。成功後は旧 token による新規 upload を拒否し、新 token だけを受け入れます。応答喪失時は再度 rotate します。同時 rotate はそれぞれ競合を再試行できますが、最後に CAS 成功した token だけが有効です。
+`POST /api/v1/upload-token/rotate` は有効な Cookie、same-origin の `Origin`、正しい password 証明をすべて要求します。成功時は `{"schema_version":1,"upload_token":"<unpadded-base64url>"}` を返します。token は `crypto.getRandomValues()` の32 byteから生成し、UTF-8 token string の SHA-256だけを `upload_token_hash` に保存します。書き込みは取得時の raw ETag を条件とする conditional put だけで行い、競合時は最新の auth を読み直して最大8回再評価します。再評価のたびに、要求の cookie がその auth の `session_generation` で有効であることと、証明済みの password の MAC がその auth の `password_mac.digest` と一致することを確かめ直します。cookie が無効なら 401 `UNAUTHENTICATED` と cookie の消去を、MAC が一致しなければ cookie を消さずに 401 `INVALID_CREDENTIALS` を返し、どちらも auth を変えません。この確かめ直しは新しい推測ではないため、throttle には書き込みません。通れば `upload_token_hash` だけを置き換え、generation と未知 field を保持します。生 token は CAS 成功応答に一度だけ現れ、保存しません。書き込めなかった要求の token は捨てます。成功後は旧 token による新規 upload を拒否し、新 token だけを受け入れます。応答喪失時は再度 rotate します。
+
+ほかの操作と競合したときは、先に conditional put が成功した操作が勝ちます。全端末 logout、閲覧パスワードの変更、再設定が先なら、再発行は上の 401 になります。再発行が先なら、全端末 logout と変更は新しい `upload_token_hash` を保持して続き、再設定は古い Bearer が通らず 401 になります。同時 rotate はそれぞれ競合を再試行できますが、最後に CAS 成功した token だけが有効です。
 
 `DELETE /api/v1/tracks/:songId` は、所有者の Bunri クライアントが行うコンテンツ管理操作です。upload route と同じ有効な Bearer upload token と Origin 規則を使用し、Origin の欠落は許可しますが cross-origin の値は拒否します。Cookie、password 証明、request body は要求しません。曲や library の存在確認より前に Bearer 認証を完了します。成功応答は body のない204と `Cache-Control: no-store` です。upload token が漏洩した場合は token を再発行すると、旧 token の upload 権限、削除権限、閲覧パスワードの再設定権限がすべて直ちに無効になります。
 

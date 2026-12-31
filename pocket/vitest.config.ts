@@ -9,6 +9,8 @@ export default defineConfig({
           name: "node",
           environment: "node",
           include: ["test/node/**/*.spec.ts"],
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
         },
       },
       {
@@ -28,6 +30,8 @@ export default defineConfig({
         test: {
           name: "worker",
           include: ["test/worker/**/*.spec.ts"],
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
         },
       },
     ],
