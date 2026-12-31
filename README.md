@@ -69,11 +69,11 @@ make web
 
 ## Bunri Pocket(スマートフォンで聴く)
 
-Bunri Pocket は、スマートフォンのブラウザーで練習音源を聴くためのアプリです。利用者自身の Cloudflare アカウントで動かします。Bunri から設置と更新ができます。
+Bunri Pocket は、スマートフォンのブラウザーで練習音源を聴くためのアプリです。利用者自身の Cloudflare アカウントで動かします。連携は、Web 画面の「Bunri Pocket と連携」からできます。連携と更新はコマンドでもできます。
 
 費用は Cloudflare から利用者に請求されます。無料の枠がありますが、R2 には使いすぎを自動で止める仕組みがありません。
 
-設置の手順は[取扱説明書の「Bunri Pocket を用意する」](https://shimabox.github.io/Bunri/#install)、コマンドと条件は [docs/pocket.md](docs/pocket.md) で説明しています。
+連携の手順は[取扱説明書の「Bunri Pocket を用意する」](https://shimabox.github.io/Bunri/#install)、コマンドと条件は [docs/pocket.md](docs/pocket.md) で説明しています。
 
 ## ドキュメント
 

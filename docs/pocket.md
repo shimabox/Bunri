@@ -2,9 +2,9 @@
 
 Bunri Pocket は、スマートフォンのブラウザーで練習音源を聴くためのアプリです。利用者自身の Cloudflare アカウントで動かします。本体はこのリポジトリの `pocket/` にあり、詳しい使い方は [pocket/README.md](../pocket/README.md) にまとめています。
 
-## 設置と更新
+## 連携と更新
 
-Bunri から設置と更新ができます。手順は[取扱説明書の「Bunri Pocket を用意する」](https://shimabox.github.io/Bunri/#install)で、画面の写真つきで説明しています。
+Bunri から連携と更新ができます。連携は、Web 画面の「[Bunri Pocket と連携](web.md)」からもできます。手順は[取扱説明書の「Bunri Pocket を用意する」](https://shimabox.github.io/Bunri/#install)で、画面の写真つきで説明しています。
 
 次のものが必要です。
 
@@ -12,12 +12,12 @@ Bunri から設置と更新ができます。手順は[取扱説明書の「Bunr
 - Node.js 22.19.0 以上(npm を含む)
 
 ```bash
-uv run bunri pocket deploy -o out          # 設置する(Bunri との接続まで行います)
-uv run bunri pocket update -o out          # 設置した Bunri Pocket を更新する(先に Bunri を新しくします)
+uv run bunri pocket deploy -o out          # Cloudflare に Bunri Pocket を設定して、連携する
+uv run bunri pocket update -o out          # Bunri から設定した Bunri Pocket を更新する(先に Bunri を新しくします)
 uv run bunri pocket deploy-status -o out   # URL、バージョン、更新の有無を見る
 ```
 
-`update` で更新できるのは、`bunri pocket deploy` で設置し、Bunri と接続している Bunri Pocket だけです。`-o` には設置したときと同じ出力先を指定します。手動で設置した場合は、[pocket/README.md](../pocket/README.md) の「設置と更新」を参照してください。
+`update` で更新できるのは、Web 画面の「はじめて使う」か `bunri pocket deploy` で連携し、Bunri と接続している Bunri Pocket だけです。`-o` には連携したときと同じ出力先を指定します。手動で設置した場合は、[pocket/README.md](../pocket/README.md) の「設置と更新」を参照してください。
 
 費用は Cloudflare から利用者に請求されます。無料の枠がありますが、R2 には使いすぎを自動で止める仕組みがありません。
 
@@ -39,7 +39,7 @@ uv run bunri pocket reset-password -o out
 
 ## 接続する
 
-`bunri pocket deploy` で設置した場合は接続まで済んでいるので、`connect` は要りません。
+Web 画面の「はじめて使う」か `bunri pocket deploy` で連携した場合は接続まで済んでいるので、`connect` は要りません。
 
 `connect` では、アップロードトークン(画面の表示は upload token)を端末で入力します。入力は表示されません。パイプなどの標準入力からは渡せず、端末でない場所から実行すると何も読まずに終了します。Web 画面のヘッダーからも同じ設定で接続できます。
 
@@ -103,6 +103,6 @@ Bunri Pocket から削除した曲がローカルに残っている場合は `�
 
 ## 操作の重なりと中断
 
-同じ出力先での Bunri Pocket への同期と削除は、コマンドと Web 画面で共通のロック(Pocket mutation lock)を使って1つずつ実行されます。Web 画面からの接続先の変更と接続の解除も、同じロックを使います。別の操作が進行中の場合は待機せず拒否されます。
+同じ出力先での Bunri Pocket への同期と削除は、コマンドと Web 画面で共通のロック(Pocket mutation lock)を使って1つずつ実行されます。連携と更新、Web 画面からの接続先の変更と接続の解除も、同じロックを使います。別の操作が進行中の場合は待機せず拒否されます。
 
 途中で通信に失敗した一括同期はその曲で停止します。同期処理は冪等なので、問題を解消して同じ操作を再実行すると Bunri Pocket の状態へ収束します。
