@@ -1,6 +1,6 @@
 # Bunri — よく使う操作の入り口。詳しくは README.md を参照。
 
-.PHONY: setup web test pocket-dev pocket-test pocket-bundle pocket-bundle-check
+.PHONY: setup web test guards pocket-dev pocket-test pocket-bundle pocket-bundle-check
 
 # 前提チェック(uv / ffmpeg)+依存の導入。何度実行しても安全
 setup:
@@ -12,7 +12,12 @@ web:
 
 # 開発用: 全テスト実行(pytest-xdist で並列実行)
 test:
-	uv run pytest -q -n auto
+	uv run --frozen pytest -q -n auto
+
+# 開発用: 守りの検査だけを実行(make test にも含まれる)
+guards:
+	uv run --frozen pytest -q tests/test_guard_web_structure.py tests/test_guard_source_shape.py tests/test_guard_repo_files.py \
+		tests/test_web_api.py::test_the_settings_endpoints_are_all_that_change_something
 
 # --- Bunri Pocket 本体(pocket/)の開発用。Node.js 24.20.0 が要る。上の操作は Node.js を使わない ---
 

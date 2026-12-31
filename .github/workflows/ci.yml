@@ -83,10 +83,10 @@ jobs:
       # real-browser checks; skipped gracefully if unavailable, but CI should
       # actually exercise them rather than silently skip.
       - name: Install Playwright Chromium
-        run: uv run playwright install --with-deps chromium
+        run: uv run --frozen playwright install --with-deps chromium
 
       - name: Run tests
-        run: uv run pytest -q -n auto
+        run: uv run --frozen pytest -q -n auto
 
   # Bunri Pocket itself (pocket/). It gets no Cloudflare credentials: wrangler
   # only bundles, runs dry-runs and serves the tests locally.
