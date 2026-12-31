@@ -436,31 +436,138 @@
     border-color: #c9502f;
     background: #fbe9e6;
   }
-  dialog.sw-delete-dialog {
-    width: min(480px, calc(100% - 32px));
-    border: 1px solid #e8b8af;
+  /* Every dialog has this one look. The title and the buttons stay in place;
+     only the body between them scrolls. A browser that does not know
+     `auto-phrase` or `pretty` breaks the lines the usual way. */
+  dialog.sw-dialog {
+    width: min(560px, calc(100% - 32px));
+    max-height: calc(100vh - 32px);
+    border: 1px solid #e6d9c4;
     border-radius: 18px;
     padding: 0;
+    overflow: hidden;
     color: #3a322c;
     background: #fffdfa;
     box-shadow: 0 20px 60px rgba(85, 44, 32, 0.24);
+    overflow-wrap: anywhere;
+    word-break: auto-phrase;
   }
-  dialog.sw-delete-dialog::backdrop { background: rgba(58, 50, 44, 0.38); }
-  .sw-delete-dialog-inner { padding: 22px; }
-  .sw-delete-dialog h2 { margin: 0 0 8px; font-size: 1.15rem; }
-  .sw-delete-song-name { margin: 0 0 4px; font-weight: 700; word-break: break-word; }
-  .sw-delete-targets { margin: 0 0 16px; color: #6f665c; font-size: 0.85rem; }
-  .sw-delete-summary {
-    margin: 0;
+  dialog.sw-dialog.sw-dialog-danger { border-color: #e8b8af; }
+  dialog.sw-dialog::backdrop { background: rgba(58, 50, 44, 0.38); }
+  .sw-dialog-inner {
+    --sw-dialog-side: 30px;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 34px);
+    padding: 28px var(--sw-dialog-side) 26px;
+    overflow: auto;
+  }
+  @media (max-width: 480px) {
+    .sw-dialog-inner { --sw-dialog-side: 22px; padding-top: 24px; padding-bottom: 22px; }
+  }
+  .sw-dialog-inner > * { flex: none; }
+  /* The room around it keeps a focus ring at its edge from being cut off. */
+  .sw-dialog-inner > .sw-dialog-body {
+    flex: 0 1 auto;
+    min-height: 5em;
+    margin: -4px calc(-1 * var(--sw-dialog-side)) 0;
+    padding: 4px var(--sw-dialog-side) 0;
+    overflow: auto;
+  }
+  .sw-dialog h2 {
+    margin: 0 0 12px;
+    font-size: 1.4rem;
+    line-height: 1.4;
+    letter-spacing: 0.01em;
+    font-feature-settings: "palt";
+  }
+  .sw-dialog-text { margin: 0 0 18px; font-size: 0.95rem; line-height: 1.8; text-wrap: pretty; }
+  .sw-dialog-note { margin: 0 0 12px; color: #6f665c; font-size: 0.84rem; line-height: 1.75; text-wrap: pretty; }
+  .sw-dialog a { color: #b8431f; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .sw-dialog :focus-visible { outline: 2px solid #1f6f64; outline-offset: 2px; }
+  /* A box of its own: a short one moves to the next line whole, a long one
+     breaks inside the box. */
+  .sw-dialog-code {
+    display: inline-block;
+    max-width: 100%;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: #f7efe2;
+    font: 0.9em/1.7 ui-monospace, monospace;
+    white-space: pre-wrap;
+    word-break: normal;
+  }
+  .sw-dialog-field { display: grid; gap: 7px; margin: 0 0 16px; }
+  .sw-dialog-field[hidden] { display: none; }
+  .sw-dialog-field label { font-size: 0.9rem; font-weight: 600; }
+  .sw-dialog-field input {
+    width: 100%;
+    font: inherit;
+    font-size: 1rem;
+    padding: 11px 14px;
+    border: 1px solid #e6d9c4;
+    border-radius: 10px;
+    background: #ffffff;
+    color: inherit;
+  }
+  .sw-dialog-field input:disabled { opacity: 0.6; }
+  .sw-dialog-check { display: block; margin: 0 0 16px; font-size: 0.92rem; line-height: 1.6; }
+  .sw-dialog-check[hidden] { display: none; }
+  .sw-dialog-summary {
+    margin: 0 0 16px;
     padding: 14px 16px 14px 34px;
     border-left: 4px solid #c9502f;
     background: #fbe9e6;
     border-radius: 8px;
-    font-size: 0.85rem;
-    line-height: 1.65;
+    font-size: 0.92rem;
+    line-height: 1.75;
   }
-  .sw-delete-warning { margin: 14px 0; color: #8f2e24; font-size: 0.85rem; font-weight: 700; }
-  .sw-delete-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .sw-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .sw-dialog-actions .sw-btn { font-size: 0.95rem; padding: 10px 20px; }
+  .sw-dialog-error { margin: 14px 0 0; color: #c0392b; font-size: 0.9rem; line-height: 1.7; }
+  .sw-dialog-error:empty { display: none; }
+  /* A choice is a button whose pressable area is the whole frame around it. */
+  .sw-settings-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; }
+  .sw-settings-list li {
+    position: relative;
+    padding: 16px 44px 16px 18px;
+    border: 1px solid #e6d9c4;
+    border-radius: 14px;
+    background: #ffffff;
+  }
+  .sw-settings-list li:has(button:enabled:hover) { background: #fff7ee; border-color: #e2674e; }
+  .sw-settings-list li::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 20px;
+    width: 9px;
+    height: 9px;
+    border: solid #b8431f;
+    border-width: 2px 2px 0 0;
+    transform: translateY(-50%) rotate(45deg);
+    pointer-events: none;
+  }
+  .sw-settings-list button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 1.08rem;
+    font-weight: 700;
+    line-height: 1.5;
+    text-align: left;
+    cursor: pointer;
+  }
+  .sw-settings-list button::before { content: ""; position: absolute; inset: 0; border-radius: 14px; }
+  .sw-settings-list button:focus-visible { outline: none; }
+  .sw-settings-list button:focus-visible::before { outline: 2px solid #1f6f64; outline-offset: 2px; }
+  .sw-settings-list button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .sw-settings-list p { margin: 4px 0 0; color: #6f665c; font-size: 0.88rem; line-height: 1.65; }
+  .sw-settings-list p + p { margin-top: 8px; }
+  .sw-delete-song-name { margin-bottom: 4px; font-weight: 700; }
+  .sw-delete-warning { color: #8f2e24; font-weight: 700; }
   button.sw-btn-danger {
     background: #a63d31;
     border-color: #a63d31;
@@ -468,57 +575,13 @@
     font-weight: 700;
   }
   button.sw-btn-danger:hover:not(:disabled) { background: #8f2e24; border-color: #8f2e24; }
-  .sw-delete-error { min-height: 1.3em; margin: 12px 0 0; color: #c0392b; font-size: 0.82rem; }
-  /* The Pocket settings dialogs: the delete dialog's shape, in the neutral
-     border unless the action is a destructive one. */
-  dialog.sw-dialog {
-    width: min(480px, calc(100% - 32px));
-    border: 1px solid #e6d9c4;
-    border-radius: 18px;
-    padding: 0;
-    color: #3a322c;
-    background: #fffdfa;
-    box-shadow: 0 20px 60px rgba(85, 44, 32, 0.24);
-  }
-  dialog.sw-dialog.sw-dialog-danger { border-color: #e8b8af; }
-  dialog.sw-dialog::backdrop { background: rgba(58, 50, 44, 0.38); }
-  .sw-dialog-inner { padding: 22px; }
-  .sw-dialog h2 { margin: 0 0 10px; font-size: 1.15rem; }
-  .sw-dialog-text { margin: 0 0 14px; font-size: 0.85rem; line-height: 1.65; }
-  .sw-dialog-note { margin: 0 0 14px; color: #8a7f74; font-size: 0.78rem; line-height: 1.6; }
-  .sw-dialog-field { display: grid; gap: 4px; margin: 0 0 12px; }
-  .sw-dialog-field label { color: #6f665c; font-size: 0.82rem; font-weight: 600; }
-  .sw-dialog-field input {
-    width: 100%;
-    font: inherit;
-    font-size: 0.9rem;
-    padding: 8px 12px;
-    border: 1px solid #e6d9c4;
-    border-radius: 10px;
-    background: #ffffff;
-    color: inherit;
-  }
-  .sw-dialog-field input:disabled { opacity: 0.6; }
-  .sw-dialog-summary {
-    margin: 0 0 16px;
-    padding: 14px 16px 14px 34px;
-    border-left: 4px solid #c9502f;
-    background: #fbe9e6;
-    border-radius: 8px;
-    font-size: 0.85rem;
-    line-height: 1.65;
-  }
-  .sw-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
-  .sw-dialog-error { min-height: 1.3em; margin: 12px 0 0; color: #c0392b; font-size: 0.82rem; }
-  .sw-settings-list { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 14px; }
-  .sw-settings-list p { margin: 5px 0 0 6px; color: #8a7f74; font-size: 0.78rem; }
   .sw-reset-result {
     margin: 0 0 16px;
-    padding: 12px 14px;
+    padding: 14px 16px;
     border-left: 4px solid;
     border-radius: 8px;
-    font-size: 0.85rem;
-    line-height: 1.65;
+    font-size: 0.92rem;
+    line-height: 1.75;
   }
   .sw-reset-result p { margin: 0 0 8px; }
   .sw-reset-result p:last-child { margin-bottom: 0; }
@@ -526,21 +589,31 @@
   .sw-reset-result.is-failed { background: #fbe9e6; border-color: #c9502f; color: #8f2e24; }
   .sw-reset-result.is-unknown { background: #fdf3d3; border-color: #d39e00; color: #7a5a00; }
   /* Installing a Bunri Pocket. What the installation says keeps its lines. */
-  .sw-dialog-field[hidden] { display: none; }
-  .sw-deploy-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .sw-deploy-code { margin: 0 0 14px; font: 600 1.4rem ui-monospace, monospace; letter-spacing: 0.08em; }
+  .sw-deploy-lines { white-space: pre-wrap; }
+  .sw-deploy-items { display: grid; gap: 16px; margin: 0 0 18px; }
+  .sw-deploy-items dt { font-size: 0.95rem; font-weight: 700; line-height: 1.5; }
+  .sw-deploy-items dd { margin: 0; color: #4d443c; font-size: 0.9rem; line-height: 1.75; }
+  .sw-deploy-items dt + dd { margin-top: 3px; }
+  .sw-deploy-code {
+    margin: 0 0 18px;
+    padding: 16px;
+    border-radius: 12px;
+    background: #f7efe2;
+    font: 600 1.9rem ui-monospace, monospace;
+    letter-spacing: 0.14em;
+    text-align: center;
+  }
   .sw-deploy-command {
     display: block;
     margin: 0 0 16px;
-    padding: 10px 12px;
-    border-radius: 8px;
+    padding: 13px 15px;
+    border-radius: 10px;
     background: #f7efe2;
-    font: 0.8rem ui-monospace, monospace;
-    overflow-wrap: anywhere;
+    font: 0.86rem/1.65 ui-monospace, monospace;
+    word-break: normal;
   }
-  .sw-deploy-check { display: block; margin: 0 0 14px; font-size: 0.82rem; }
-  .sw-deploy-log { margin: 0 0 16px; font-size: 0.78rem; }
-  .sw-deploy-log div { max-height: 14em; overflow: auto; margin-top: 6px; line-height: 1.6; }
+  .sw-deploy-log { margin: 0 0 12px; color: #6f665c; font-size: 0.86rem; }
+  .sw-deploy-log div { max-height: 14em; overflow: auto; margin-top: 6px; line-height: 1.7; }
   .sw-deploy-log[hidden] { display: none; }
   p.sw-empty { color: #b3a99c; font-size: 0.85rem; }
 
@@ -637,47 +710,51 @@
   </section>
 </main>
 
-<dialog id="sw-delete-dialog" class="sw-delete-dialog" aria-labelledby="sw-delete-dialog-title">
-  <div class="sw-delete-dialog-inner">
+<dialog id="sw-delete-dialog" class="sw-dialog sw-dialog-danger" aria-labelledby="sw-delete-dialog-title">
+  <div class="sw-dialog-inner">
     <h2 id="sw-delete-dialog-title">この曲を削除しますか？</h2>
-    <p id="sw-delete-song-name" class="sw-delete-song-name"></p>
-    <p id="sw-delete-targets" class="sw-delete-targets"></p>
-    <ul class="sw-delete-summary">
-      <li>練習パッケージ</li>
-      <li>この曲の全ジョブ履歴とログ</li>
-      <li>ほかの曲と共有していないアップロード元とキャッシュ</li>
-      <li id="sw-delete-pocket-summary" hidden>Bunri Pocket の library、manifest、media</li>
-    </ul>
-    <label id="sw-delete-pocket-option" hidden>
-      <input type="checkbox" id="sw-delete-pocket"> Bunri Pocket からも削除する
-    </label>
-    <p id="sw-delete-pocket-note" class="sw-pocket-note" hidden>Bunri Pocket からの削除を確認してからローカルデータを削除します。</p>
-    <p class="sw-delete-warning">この操作は取り消せません。</p>
-    <div class="sw-delete-actions">
+    <div class="sw-dialog-body">
+      <p id="sw-delete-song-name" class="sw-dialog-text sw-delete-song-name"></p>
+      <p id="sw-delete-targets" class="sw-dialog-note"></p>
+      <ul class="sw-dialog-summary sw-delete-summary">
+        <li>練習パッケージ</li>
+        <li>この曲の全ジョブ履歴とログ</li>
+        <li>ほかの曲と共有していないアップロード元とキャッシュ</li>
+        <li id="sw-delete-pocket-summary" hidden>Bunri Pocket の library、manifest、media</li>
+      </ul>
+      <label id="sw-delete-pocket-option" class="sw-dialog-check" hidden>
+        <input type="checkbox" id="sw-delete-pocket"> Bunri Pocket からも削除する
+      </label>
+      <p id="sw-delete-pocket-note" class="sw-dialog-note" hidden>Bunri Pocket からの削除を確認してからローカルデータを削除します。</p>
+      <p class="sw-dialog-text sw-delete-warning">この操作は取り消せません。</p>
+    </div>
+    <div class="sw-dialog-actions">
       <button type="button" id="sw-delete-cancel" class="sw-btn">キャンセル</button>
       <button type="button" id="sw-delete-confirm" class="sw-btn sw-btn-danger">削除する</button>
     </div>
-    <p id="sw-delete-error" class="sw-delete-error" role="alert"></p>
+    <p id="sw-delete-error" class="sw-dialog-error" role="alert"></p>
   </div>
 </dialog>
 
 <dialog id="sw-pocket-settings-dialog" class="sw-dialog" aria-labelledby="sw-pocket-settings-title">
   <div class="sw-dialog-inner">
     <h2 id="sw-pocket-settings-title">Bunri Pocket の設定</h2>
-    <ul class="sw-settings-list">
-      <li>
-        <button type="button" id="sw-settings-change" class="sw-btn">接続先を変更</button>
-        <p>URL や upload token を入れ直す</p>
-      </li>
-      <li>
-        <button type="button" id="sw-settings-reset" class="sw-btn">閲覧パスワードを再設定</button>
-        <p>忘れたときに、新しいパスワードを決め直す</p>
-      </li>
-      <li>
-        <button type="button" id="sw-settings-disconnect" class="sw-btn">接続を解除</button>
-        <p>この出力先に保存した接続設定を消す</p>
-      </li>
-    </ul>
+    <div class="sw-dialog-body">
+      <ul class="sw-settings-list">
+        <li>
+          <button type="button" id="sw-settings-change">接続先を変更</button>
+          <p>URL や upload token を入れ直す</p>
+        </li>
+        <li>
+          <button type="button" id="sw-settings-reset">閲覧パスワードを再設定</button>
+          <p>忘れたときに、新しいパスワードを決め直す</p>
+        </li>
+        <li>
+          <button type="button" id="sw-settings-disconnect">接続を解除</button>
+          <p>この出力先に保存した接続設定を消す</p>
+        </li>
+      </ul>
+    </div>
     <div class="sw-dialog-actions">
       <button type="button" id="sw-settings-close" class="sw-btn">閉じる</button>
     </div>
@@ -689,16 +766,18 @@
 <dialog id="sw-connect-dialog" class="sw-dialog" aria-labelledby="sw-connect-title">
   <div class="sw-dialog-inner">
     <h2 id="sw-connect-title">Bunri Pocket に接続</h2>
-    <p id="sw-connect-description" class="sw-dialog-text"></p>
-    <div class="sw-dialog-field">
-      <label for="sw-connect-url">Bunri Pocket の URL</label>
-      <input id="sw-connect-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-pocket.example">
+    <div class="sw-dialog-body">
+      <p id="sw-connect-description" class="sw-dialog-text"></p>
+      <div class="sw-dialog-field">
+        <label for="sw-connect-url">Bunri Pocket の URL</label>
+        <input id="sw-connect-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-pocket.example">
+      </div>
+      <div class="sw-dialog-field">
+        <label for="sw-connect-token">upload token</label>
+        <input id="sw-connect-token" type="password" autocomplete="off">
+      </div>
+      <p class="sw-dialog-note">接続すると、この出力先に設定が保存されます(コマンドの bunri pocket connect と同じ設定です)。</p>
     </div>
-    <div class="sw-dialog-field">
-      <label for="sw-connect-token">upload token</label>
-      <input id="sw-connect-token" type="password" autocomplete="off">
-    </div>
-    <p class="sw-dialog-note">接続すると、この出力先に設定が保存されます(コマンドの bunri pocket connect と同じ設定です)。</p>
     <div class="sw-dialog-actions">
       <button type="button" id="sw-connect-cancel" class="sw-btn">キャンセル</button>
       <button type="button" id="sw-connect-submit" class="sw-btn sw-btn-primary">接続する</button>
@@ -710,20 +789,22 @@
 <dialog id="sw-reset-dialog" class="sw-dialog" aria-labelledby="sw-reset-title">
   <div class="sw-dialog-inner">
     <h2 id="sw-reset-title">閲覧パスワードを再設定</h2>
-    <div id="sw-reset-form">
-      <p class="sw-dialog-text">Bunri Pocket の閲覧パスワードを新しく決めます。成功すると、Bunri Pocket にログインしていたすべての端末がログアウトされます。曲と upload token はそのままです。</p>
-      <div class="sw-dialog-field">
-        <label for="sw-reset-password">新しい閲覧パスワード</label>
-        <input id="sw-reset-password" type="password" autocomplete="new-password">
+    <div class="sw-dialog-body">
+      <div id="sw-reset-form">
+        <p class="sw-dialog-text">Bunri Pocket の閲覧パスワードを新しく決めます。成功すると、Bunri Pocket にログインしていたすべての端末がログアウトされます。曲と upload token はそのままです。</p>
+        <div class="sw-dialog-field">
+          <label for="sw-reset-password">新しい閲覧パスワード</label>
+          <input id="sw-reset-password" type="password" autocomplete="new-password">
+        </div>
+        <div class="sw-dialog-field">
+          <label for="sw-reset-password-confirm">新しい閲覧パスワード(確認)</label>
+          <input id="sw-reset-password-confirm" type="password" autocomplete="new-password">
+        </div>
+        <p class="sw-dialog-note">12 文字以上。入力した文字をそのまま使います(大文字と小文字、空白、記号を区別します)。パスワードはこのブラウザの中で鍵に変換され、そのままの形では送信されません。</p>
+        <p id="sw-reset-waiting" class="sw-dialog-note" role="status" hidden>Bunri Pocket の応答を待っています。応答が返らない場合は結果を問い合わせるため、2 分ほどかかることがあります。</p>
       </div>
-      <div class="sw-dialog-field">
-        <label for="sw-reset-password-confirm">新しい閲覧パスワード(確認)</label>
-        <input id="sw-reset-password-confirm" type="password" autocomplete="new-password">
-      </div>
-      <p class="sw-dialog-note">12 文字以上。入力した文字をそのまま使います(大文字と小文字、空白、記号を区別します)。パスワードはこのブラウザの中で鍵に変換され、そのままの形では送信されません。</p>
-      <p id="sw-reset-waiting" class="sw-dialog-note" role="status" hidden>Bunri Pocket の応答を待っています。応答が返らない場合は結果を問い合わせるため、2 分ほどかかることがあります。</p>
+      <div id="sw-reset-result" class="sw-reset-result" role="status" hidden></div>
     </div>
-    <div id="sw-reset-result" class="sw-reset-result" role="status" hidden></div>
     <div class="sw-dialog-actions">
       <button type="button" id="sw-reset-cancel" class="sw-btn">キャンセル</button>
       <button type="button" id="sw-reset-submit" class="sw-btn sw-btn-primary">再設定する</button>
@@ -736,11 +817,13 @@
 <dialog id="sw-disconnect-dialog" class="sw-dialog sw-dialog-danger" aria-labelledby="sw-disconnect-title">
   <div class="sw-dialog-inner">
     <h2 id="sw-disconnect-title">Bunri Pocket との接続を解除しますか？</h2>
-    <ul class="sw-dialog-summary">
-      <li>この出力先に保存した接続先と upload token を消します。</li>
-      <li>Bunri Pocket にある曲と、手元の曲は消えません。</li>
-      <li>もう一度使うには、接続し直してください。</li>
-    </ul>
+    <div class="sw-dialog-body">
+      <ul class="sw-dialog-summary">
+        <li>この出力先に保存した接続先と upload token を消します。</li>
+        <li>Bunri Pocket にある曲と、手元の曲は消えません。</li>
+        <li>もう一度使うには、接続し直してください。</li>
+      </ul>
+    </div>
     <div class="sw-dialog-actions">
       <button type="button" id="sw-disconnect-cancel" class="sw-btn">キャンセル</button>
       <button type="button" id="sw-disconnect-confirm" class="sw-btn sw-btn-danger">解除する</button>
@@ -754,78 +837,79 @@
 <dialog id="sw-deploy-dialog" class="sw-dialog" aria-labelledby="sw-deploy-title">
   <div class="sw-dialog-inner">
     <h2 id="sw-deploy-title">Bunri Pocket と連携</h2>
-
-    <div id="sw-deploy-choose" hidden>
-      <p class="sw-dialog-text">Bunri Pocket は、Bunri で作った練習用の曲を置いて、スマホなどのブラウザーで再生できる、あなた専用の場所です。</p>
-      <ul class="sw-settings-list">
-        <li>
-          <button type="button" id="sw-deploy-new" class="sw-btn">はじめて使う</button>
-          <p>あなたの Cloudflare に Bunri Pocket を設定して、連携する</p>
-          <p id="sw-deploy-record" hidden></p>
-        </li>
-        <li>
-          <button type="button" id="sw-deploy-existing" class="sw-btn">もう Bunri Pocket がある</button>
-          <p>Bunri Pocket の URL と upload token を入れて、接続する</p>
-        </li>
-      </ul>
-      <p id="sw-deploy-notice" class="sw-dialog-note sw-deploy-lines" hidden></p>
-    </div>
-
-    <div id="sw-deploy-confirm" hidden>
-      <p id="sw-deploy-intro" class="sw-dialog-text sw-deploy-lines"></p>
-      <p class="sw-dialog-text"><a href="https://shimabox.github.io/Bunri/#prepare" target="_blank" rel="noopener noreferrer">用意するもの(取扱説明書)</a></p>
-    </div>
-
-    <div id="sw-deploy-password" hidden>
-      <p id="sw-deploy-password-new" class="sw-dialog-text">スマホで開くときに使います。忘れないように控えてください。</p>
-      <p id="sw-deploy-password-current" class="sw-dialog-text">進むと、新しいアップロードトークンを発行します。前のトークンは使えなくなります。複数のパソコンから曲を送っている場合は、この方法ではなく、Bunri Pocket の設定画面で再発行した同じトークンを、「もう Bunri Pocket がある」から全部のパソコンに入れてください。</p>
-      <div class="sw-dialog-field">
-        <label for="sw-deploy-password-input">閲覧パスワード</label>
-        <input id="sw-deploy-password-input" type="password" autocomplete="new-password">
+    <div class="sw-dialog-body">
+      <div id="sw-deploy-choose" hidden>
+        <p class="sw-dialog-text">Bunri Pocket は、Bunri で作った練習用の曲を置いて、スマホなどのブラウザーで再生できる、あなた専用の場所です。</p>
+        <ul class="sw-settings-list">
+          <li>
+            <button type="button" id="sw-deploy-new">はじめて使う</button>
+            <p>あなたの Cloudflare に Bunri Pocket を設定して、連携する</p>
+            <p id="sw-deploy-record" hidden></p>
+          </li>
+          <li>
+            <button type="button" id="sw-deploy-existing">もう Bunri Pocket がある</button>
+            <p>Bunri Pocket の URL と upload token を入れて、接続する</p>
+          </li>
+        </ul>
+        <p id="sw-deploy-notice" class="sw-dialog-note sw-deploy-lines" hidden></p>
       </div>
-      <div id="sw-deploy-password-again" class="sw-dialog-field">
-        <label for="sw-deploy-password-confirm">閲覧パスワード(確認)</label>
-        <input id="sw-deploy-password-confirm" type="password" autocomplete="new-password">
+
+      <div id="sw-deploy-confirm" hidden>
+        <div id="sw-deploy-intro"></div>
+        <p class="sw-dialog-text"><a href="https://shimabox.github.io/Bunri/#prepare" target="_blank" rel="noopener noreferrer">用意するもの(取扱説明書)</a></p>
       </div>
-      <label class="sw-deploy-check"><input type="checkbox" id="sw-deploy-password-show" autocomplete="off"> パスワードを表示する</label>
-      <p id="sw-deploy-password-rule" class="sw-dialog-note">12 文字以上。入力した文字をそのまま使います(大文字と小文字、空白、記号を区別します)。</p>
-      <p class="sw-dialog-note">パスワードはこのブラウザの中で鍵に変換され、そのままの形では送信されません。連携が済むまで、この画面を再読み込みしないでください。</p>
-    </div>
 
-    <div id="sw-deploy-login" hidden>
-      <div id="sw-deploy-login-read">
-        <p class="sw-dialog-text">Cloudflare のページを開き、下のコードを入れて、許可してください。制限時間は 5 分です。</p>
-        <p class="sw-dialog-text sw-deploy-lines"><a id="sw-deploy-login-link" target="_blank" rel="noopener noreferrer" hidden></a><span id="sw-deploy-login-url" hidden></span></p>
-        <p id="sw-deploy-login-code" class="sw-deploy-code"></p>
+      <div id="sw-deploy-password" hidden>
+        <p id="sw-deploy-password-new" class="sw-dialog-text">スマホで開くときに使います。忘れないように控えてください。</p>
+        <p id="sw-deploy-password-current" class="sw-dialog-text">進むと、新しいアップロードトークンを発行します。前のトークンは使えなくなります。複数のパソコンから曲を送っている場合は、この方法ではなく、Bunri Pocket の設定画面で再発行した同じトークンを、「もう Bunri Pocket がある」から全部のパソコンに入れてください。</p>
+        <div class="sw-dialog-field">
+          <label for="sw-deploy-password-input">閲覧パスワード</label>
+          <input id="sw-deploy-password-input" type="password" autocomplete="new-password">
+        </div>
+        <div id="sw-deploy-password-again" class="sw-dialog-field">
+          <label for="sw-deploy-password-confirm">閲覧パスワード(確認)</label>
+          <input id="sw-deploy-password-confirm" type="password" autocomplete="new-password">
+        </div>
+        <label class="sw-dialog-check"><input type="checkbox" id="sw-deploy-password-show" autocomplete="off"> パスワードを表示する</label>
+        <p id="sw-deploy-password-rule" class="sw-dialog-note">12 文字以上。入力した文字をそのまま使います(大文字と小文字、空白、記号を区別します)。</p>
+        <p class="sw-dialog-note">パスワードはこのブラウザの中で鍵に変換され、そのままの形では送信されません。連携が済むまで、この画面を再読み込みしないでください。</p>
       </div>
-      <div id="sw-deploy-login-unread">
-        <p class="sw-dialog-text">次の案内に従って、Cloudflare で許可してください。制限時間は 5 分です。</p>
-        <p id="sw-deploy-login-lines" class="sw-dialog-text sw-deploy-lines"></p>
+
+      <div id="sw-deploy-login" hidden>
+        <div id="sw-deploy-login-read">
+          <p class="sw-dialog-text">Cloudflare のページを開き、下のコードを入れて、許可してください。制限時間は 5 分です。</p>
+          <p class="sw-dialog-text sw-deploy-lines"><a id="sw-deploy-login-link" target="_blank" rel="noopener noreferrer" hidden></a><span id="sw-deploy-login-url" hidden></span></p>
+          <p id="sw-deploy-login-code" class="sw-deploy-code"></p>
+        </div>
+        <div id="sw-deploy-login-unread">
+          <p class="sw-dialog-text">次の案内に従って、Cloudflare で許可してください。制限時間は 5 分です。</p>
+          <p id="sw-deploy-login-lines" class="sw-dialog-text sw-deploy-lines"></p>
+        </div>
       </div>
-    </div>
 
-    <div id="sw-deploy-progress" hidden>
-      <p id="sw-deploy-latest" class="sw-dialog-text sw-deploy-lines" role="status"></p>
-    </div>
+      <div id="sw-deploy-progress" hidden>
+        <p id="sw-deploy-latest" class="sw-dialog-text sw-deploy-lines" role="status"></p>
+      </div>
 
-    <div id="sw-deploy-done" hidden>
-      <p class="sw-dialog-text">あなたの Cloudflare に Bunri Pocket を設定して、連携しました。</p>
-      <p class="sw-dialog-text sw-deploy-lines"><a id="sw-deploy-url" target="_blank" rel="noopener noreferrer"></a></p>
-      <p class="sw-dialog-text">この画面を閉じて、曲一覧から曲をアップロードしてください。スマホで上の URL を開き、閲覧パスワードを入れると再生できます。</p>
-      <p class="sw-dialog-note">出力先の .pocket フォルダを消さないでください。接続設定と、更新に使う連携の記録が入っています。</p>
-    </div>
+      <div id="sw-deploy-done" hidden>
+        <p class="sw-dialog-text">あなたの Cloudflare に Bunri Pocket を設定して、連携しました。</p>
+        <p class="sw-dialog-text sw-deploy-lines"><a id="sw-deploy-url" target="_blank" rel="noopener noreferrer"></a></p>
+        <p class="sw-dialog-text">この画面を閉じて、曲一覧から曲をアップロードしてください。スマホで上の URL を開き、閲覧パスワードを入れると再生できます。</p>
+        <p class="sw-dialog-note">出力先の .pocket フォルダを消さないでください。接続設定と、更新に使う連携の記録が入っています。</p>
+      </div>
 
-    <div id="sw-deploy-stopped" hidden>
-      <p id="sw-deploy-reason" class="sw-dialog-text sw-deploy-lines" role="status"></p>
-      <p class="sw-dialog-note">ターミナルで続きを進めることもできます。Bunri のフォルダで実行してください。</p>
-      <code id="sw-deploy-command" class="sw-deploy-command"></code>
-    </div>
+      <div id="sw-deploy-stopped" hidden>
+        <p id="sw-deploy-reason" class="sw-dialog-text sw-deploy-lines" role="status"></p>
+        <p class="sw-dialog-note">ターミナルで続きを進めることもできます。Bunri のフォルダで実行してください。</p>
+        <code id="sw-deploy-command" class="sw-deploy-command"></code>
+      </div>
 
-    <p id="sw-deploy-held" class="sw-dialog-note" hidden>この画面は閲覧パスワードを持っていません。初回設定の手前で止まります。</p>
-    <details id="sw-deploy-log" class="sw-deploy-log" hidden>
-      <summary>ここまでの記録</summary>
-      <div id="sw-deploy-log-lines" class="sw-deploy-lines"></div>
-    </details>
+      <p id="sw-deploy-held" class="sw-dialog-note" hidden>この画面は閲覧パスワードを持っていません。初回設定の手前で止まります。</p>
+      <details id="sw-deploy-log" class="sw-deploy-log" hidden>
+        <summary>ここまでの記録</summary>
+        <div id="sw-deploy-log-lines" class="sw-deploy-lines"></div>
+      </details>
+    </div>
     <div class="sw-dialog-actions">
       <button type="button" id="sw-deploy-close" class="sw-btn" hidden>閉じる</button>
       <button type="button" id="sw-deploy-back" class="sw-btn" hidden>戻る</button>
@@ -1296,6 +1380,35 @@
     refreshPocketStatus();
   }
 
+  // In a low window a browser may focus the scrolling body of a dialog first.
+  // The focus belongs on the first control, as in a window of any size.
+  function showDialog(dialog) {
+    dialog.showModal();
+    if (document.activeElement.classList.contains("sw-dialog-body")) {
+      var controls = dialog.querySelectorAll("a[href], button, input, summary");
+      for (var i = 0; i < controls.length; i += 1) {
+        if (!controls[i].disabled && controls[i].getClientRects().length) {
+          controls[i].focus({ preventScroll: true });
+          break;
+        }
+      }
+    }
+    scrollToFocus(dialog);
+  }
+
+  // The body of a dialog starts at its top, however far it was scrolled
+  // before, and moves only as far as it takes to show what has the focus. The
+  // page behind it does not move.
+  function scrollToFocus(dialog) {
+    var body = dialog.querySelector(".sw-dialog-body");
+    var focused = document.activeElement;
+    body.scrollTop = 0;
+    if (focused === body || !body.contains(focused)) return;
+    var below = focused.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom;
+    // With the 4px that its focus ring takes.
+    if (below > 0) body.scrollTop = Math.ceil(below) + 4;
+  }
+
   function setConnectBusy(busy) {
     connectUrl.disabled = busy;
     connectToken.disabled = busy;
@@ -1316,7 +1429,7 @@
     connectToken.value = "";
     connectError.textContent = "";
     setConnectBusy(false);
-    connectDialog.showModal();
+    showDialog(connectDialog);
   }
 
   function closeConnectDialog() {
@@ -1380,7 +1493,7 @@
     disconnectCancel.disabled = false;
     disconnectConfirm.disabled = false;
     disconnectConfirm.textContent = "解除する";
-    disconnectDialog.showModal();
+    showDialog(disconnectDialog);
   }
 
   function closeDisconnectDialog() {
@@ -1500,7 +1613,7 @@
     resetSubmit.hidden = false;
     resetClose.hidden = true;
     setResetBusy(false);
-    resetDialog.showModal();
+    showDialog(resetDialog);
   }
 
   function closeResetDialog() {
@@ -1644,6 +1757,75 @@
     if (element.textContent !== text) element.textContent = text;
   }
 
+  // The same for a text that is drawn as more than text.
+  var deployDrawn = {};
+  function drawDeployText(name, text, draw) {
+    if (deployDrawn[name] === text) return;
+    deployDrawn[name] = text;
+    var element = deployElement(name);
+    element.textContent = "";
+    draw(element, text || "");
+  }
+
+  // Adds `text` to `parent`: `…` as code, and a page of Cloudflare's documents
+  // as a link. Everything else, any other address too, stays text.
+  function appendDeployText(parent, text) {
+    text.split(/(`[^`]+`|https?:\/\/[!-_a-~]+)/).forEach(function (part, index) {
+      if (index % 2 === 0) {
+        parent.appendChild(document.createTextNode(part));
+      } else if (part.charAt(0) === "`") {
+        var code = document.createElement("code");
+        code.className = "sw-dialog-code";
+        code.textContent = part.slice(1, -1);
+        parent.appendChild(code);
+      } else if (part.indexOf("https://developers.cloudflare.com/") === 0) {
+        var link = document.createElement("a");
+        link.href = part;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = part;
+        parent.appendChild(link);
+      } else {
+        parent.appendChild(document.createTextNode(part));
+      }
+    });
+  }
+
+  // Each `- heading: text` becomes an item of a list, one without a heading
+  // only its text. Any other line is a paragraph of its own.
+  function appendDeployIntro(parent, text) {
+    var list = null;
+    text.split("\n").forEach(function (line) {
+      if (line === "") return;
+      if (line.indexOf("- ") !== 0) {
+        list = null;
+        var paragraph = document.createElement("p");
+        paragraph.className = "sw-dialog-text";
+        appendDeployText(paragraph, line);
+        parent.appendChild(paragraph);
+        return;
+      }
+      if (list === null) {
+        list = document.createElement("dl");
+        list.className = "sw-deploy-items";
+        parent.appendChild(list);
+      }
+      var item = document.createElement("div");
+      var content = line.slice(2);
+      var heading = /^([^:`。]+): /.exec(content);
+      if (heading) {
+        var term = document.createElement("dt");
+        term.textContent = heading[1];
+        item.appendChild(term);
+        content = content.slice(heading[0].length);
+      }
+      var description = document.createElement("dd");
+      appendDeployText(description, content);
+      item.appendChild(description);
+      list.appendChild(item);
+    });
+  }
+
   function deployIsRunning() {
     return deployStatus !== null && deployStatus.state === "running";
   }
@@ -1721,7 +1903,7 @@
       setDeployText("notice", status.notice || "");
       deployElement("notice").hidden = !status.notice;
     } else if (view === "confirm") {
-      setDeployText("intro", status.intro);
+      drawDeployText("intro", status.intro, appendDeployIntro);
     } else if (view === "password") {
       var isNew = status.request.purpose === "new";
       setDeployText("title", isNew ? "閲覧パスワードを決める" : "今の閲覧パスワードを入れる");
@@ -1738,7 +1920,7 @@
       if (/^https?:\/\//.test(status.url)) link.href = status.url;
       setDeployText("url", status.url);
     } else if (view === "stopped") {
-      setDeployText("reason", status.message);
+      drawDeployText("reason", status.message, appendDeployText);
       setDeployText("command", status.command);
     }
     if (view === "login") {
@@ -1761,6 +1943,7 @@
       choose: "new", confirm: "start", password: "password-input", login: "login-link", done: "close", stopped: "retry"
     }[deployView];
     if (target) deployElement(target).focus({ preventScroll: true });
+    scrollToFocus(deployDialog);
   }
 
   function takeDeployStatus(status) {
@@ -1771,7 +1954,7 @@
     if (!deployIsRunning() || status.cancelling || !status.password_held) deployPassword = null;
     renderDeploy();
     if (status.state !== "choose" && !deployDialog.open) {
-      deployDialog.showModal();
+      showDialog(deployDialog);
       focusDeploy();
     }
     var request = status.request;
@@ -1885,7 +2068,7 @@
     deployConfirming = false;
     deployError.textContent = "";
     renderDeploy();
-    deployDialog.showModal();
+    showDialog(deployDialog);
     readDeploy();
   }
 
@@ -1999,7 +2182,7 @@
     deleteCancel.disabled = false;
     deleteConfirm.disabled = false;
     deleteConfirm.textContent = "削除する";
-    deleteDialog.showModal();
+    showDialog(deleteDialog);
   }
 
   function closeDeleteDialog(restoreFocus) {
@@ -2618,9 +2801,9 @@
   });
   // A browser closes a dialog on a repeated Escape without asking first.
   deployDialog.addEventListener("close", function () {
-    if (deployIsRunning()) deployDialog.showModal();
+    if (deployIsRunning()) showDialog(deployDialog);
   });
-  pocketSettings.addEventListener("click", function () { settingsDialog.showModal(); });
+  pocketSettings.addEventListener("click", function () { showDialog(settingsDialog); });
   settingsClose.addEventListener("click", function () { settingsDialog.close(); });
   // Each choice closes the settings dialog before its own dialog opens.
   settingsChange.addEventListener("click", function () {

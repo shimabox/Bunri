@@ -21,6 +21,7 @@ from pocket_fake import TOKEN, running_fake_pocket
 from test_web_page import (
     _PAGE_PASSWORD,
     PageFakeRunner,
+    _connected_out_dir_with_one_package,
     _is_open,
     _needs_browser,
     _open_page,
@@ -101,8 +102,9 @@ def test_the_page_installs_a_pocket_and_sends_no_password(tmp_path):
         shown(page, "confirm")
         intro = text(page, "intro")
         assert "Node.js 22.19.0 以上が必要です。" in intro and "料金" in intro and "Worker「bunri-pocket」" in intro
-        assert "`uv run bunri pocket deploy-status -o" in intro and "`bunri pocket" not in intro
-        assert page.locator("#sw-deploy-confirm a").get_attribute("href") == "https://shimabox.github.io/Bunri/#prepare"
+        commands = page.locator("#sw-deploy-intro code").all_text_contents()
+        assert commands == [f"uv run bunri pocket deploy-status -o {out_dir}"]
+        assert page.locator("#sw-deploy-confirm > p a").get_attribute("href") == "https://shimabox.github.io/Bunri/#prepare"
         assert page.installations == []
         page.click("text=連携を始める")
         shown(page, "progress")
@@ -415,6 +417,122 @@ def test_a_login_that_could_not_be_read_is_shown_as_text(tmp_path):
         assert text(page, "login-lines") == "\n".join(lines)
         assert page.locator("#sw-deploy-login-read").is_hidden()
         assert page.locator("#sw-deploy-login-lines *").count() == 0
+
+
+def plain_intro(intro: str) -> str:
+    """The text of an introduction without the marks that the page draws."""
+    lines = []
+    for line in intro.split("\n"):
+        if line.startswith("- "):
+            heading, colon, rest = line[2:].partition(": ")
+            line = heading + rest if colon and "。" not in heading and "`" not in heading else line[2:]
+        lines.append(line.replace("`", ""))
+    return "".join(lines)
+
+
+def test_the_introduction_is_drawn_in_parts_without_losing_a_character(tmp_path):
+    odd = [
+        "- 見出し <b>x</b>: 本文 <img src=x onerror=alert(1)> と: 続き",
+        "- 見出しは無い。比は 1: 2 です。",
+        "- `a <i>b</i>: c` を見る",
+        "- http://developers.cloudflare.com/ https://developers.cloudflare.com.example.invalid/"
+        " https://example.invalid/?https://developers.cloudflare.com/ javascript:alert(1)",
+        "箇条書きではない行",
+    ]
+    with opened(tmp_path / "out") as page:
+        served = []
+
+        def with_odd_lines(route):
+            answer = route.fetch()
+            status = answer.json()
+            status["intro"] = "\n".join([status["intro"], *odd])
+            served.append(status["intro"])
+            route.fulfill(response=answer, json=status)
+
+        page.route("**/api/pocket/deploy/status", with_odd_lines)
+        page.click("#sw-pocket-connect")
+        _wait_until(page, lambda: served)
+        page.wait_for_function("document.getElementById('sw-deploy-new').disabled === false")
+        # Pressed at the mark on its right: the whole frame is the button.
+        frame = page.locator("#sw-deploy-choose li").first.bounding_box()
+        page.mouse.click(frame["x"] + frame["width"] - 24, frame["y"] + frame["height"] / 2)
+        shown(page, "confirm")
+        page.wait_for_function("document.getElementById('sw-deploy-intro').textContent.includes('箇条書きではない行')")
+
+        assert text(page, "intro") == plain_intro(served[-1])
+        headings = page.locator("#sw-deploy-intro dt").all_text_contents()
+        assert headings[:3] == ["必要なもの", "料金", "上限はありません"]
+        assert headings[-2:] == ["強制終了した後", "見出し <b>x</b>"]
+        assert "Node.js 22.19.0 以上が必要です。" in page.locator("#sw-deploy-intro dd").all_text_contents()
+        assert page.locator("#sw-deploy-intro :is(b, i, img)").count() == 0
+        assert page.locator("#sw-deploy-intro code").last.text_content() == "a <i>b</i>: c"
+        links = page.locator("#sw-deploy-intro a").evaluate_all("links => links.map(a => [a.href, a.textContent, a.target, a.rel])")
+        assert links == [
+            [url, url, "_blank", "noopener noreferrer"]
+            for url in (
+                "https://developers.cloudflare.com/r2/pricing/",
+                "https://developers.cloudflare.com/workers/platform/pricing/",
+            )
+        ]
+
+
+def test_the_reason_it_stopped_shows_a_command_as_code(tmp_path):
+    with opened(tmp_path / "out") as page:
+        begin(page).finish("stopped", kind="x", message="`--account-id` に、<b>ID</b> を付けてください。")
+        shown(page, "stopped")
+        assert text(page, "reason") == "--account-id に、<b>ID</b> を付けてください。"
+        assert page.locator("#sw-deploy-reason *").all_text_contents() == ["--account-id"]
+
+
+def test_the_buttons_of_a_long_dialog_stay_in_a_low_window(tmp_path):
+    with opened(tmp_path / "out") as page:
+        page.set_viewport_size({"width": 390, "height": 330})
+        page.click("#sw-pocket-connect")
+        page.wait_for_function("document.activeElement.id === 'sw-deploy-new'")
+        page.click("text=はじめて使う")
+        shown(page, "confirm")
+        body = page.locator(f"{DIALOG} .sw-dialog-body")
+        for end in (0, 1e6):
+            body.evaluate("(body, end) => { body.scrollTop = end; }", end)
+            assert (body.evaluate("body => body.scrollTop") > 0) == (end > 0)
+            for name in ("title", "back", "start"):
+                box = page.locator(f"#sw-deploy-{name}").bounding_box()
+                assert box["y"] >= 0 and box["y"] + box["height"] <= 330, name
+        link = page.locator("#sw-deploy-confirm > p a").bounding_box()
+        assert link["y"] + link["height"] <= page.locator("#sw-deploy-start").bounding_box()["y"]
+
+
+def assert_the_focus_is_in_sight(page, control: str) -> None:
+    """`control` has the focus, and the body of its dialog shows all of it."""
+    seen = page.evaluate("""() => {
+        const box = document.activeElement.getBoundingClientRect();
+        const body = document.activeElement.closest(".sw-dialog-body").getBoundingClientRect();
+        return [document.activeElement.id, box.top >= body.top && box.bottom <= body.bottom];
+    }""")
+    assert seen == [control, True]
+
+
+def test_what_has_the_focus_is_in_sight_in_a_low_window(tmp_path):
+    low = {"width": 390, "height": 330}
+    with opened(tmp_path / "new") as page:
+        page.set_viewport_size(low)
+        ask_password(page, begin(page), "current")
+        assert_the_focus_is_in_sight(page, "sw-deploy-password-input")
+
+    out_dir, _digest, _fingerprint = _connected_out_dir_with_one_package(tmp_path)
+    app = create_app(out_dir, runner=PageFakeRunner())
+    with _running_server(app) as base_url, _open_page(
+        # The Pocket never answers: deleting there is offered all the same.
+        base_url, before_goto=lambda page: page.route("**/api/pocket/status", lambda _route: None)
+    ) as page:
+        page.set_viewport_size(low)
+        page.wait_for_function("document.querySelector('.sw-pocket-row button')?.disabled === false")
+        page.click("button.sw-job-toggle")
+        page.locator("button.sw-delete-song-btn").scroll_into_view_if_needed()
+        behind = page.evaluate("window.scrollY")
+        page.click("button.sw-delete-song-btn")
+        assert_the_focus_is_in_sight(page, "sw-delete-pocket")
+        assert page.evaluate("window.scrollY") == behind > 0
 
 
 def test_a_refused_start_says_why(tmp_path):
