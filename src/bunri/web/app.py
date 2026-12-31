@@ -243,7 +243,15 @@ def create_app(out_dir: Path, runner: Optional[Runner] = None) -> FastAPI:
         # JobStore.shutdown / the sidecar reaping in jobs.py.
         store.shutdown()
 
-    app = FastAPI(title="Bunri Web", lifespan=lifespan)
+    # Nothing in Bunri uses FastAPI's generated documentation, and its pages
+    # would load third-party scripts into the same origin as our own UI.
+    app = FastAPI(
+        title="Bunri Web",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     app.state.job_store = store
     app.state.out_dir = out_dir
 

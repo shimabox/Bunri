@@ -1,7 +1,10 @@
 import { exports as workerExports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AuthConfig } from "../../src/auth/auth-config";
 import { decodeBase64Url, encodeBase64Url, sha256Utf8 } from "../../src/auth/credentials";
+import { concludePasswordProof, LOGIN_LANE } from "../../src/auth/password-proof";
 import { createSession } from "../../src/auth/session";
+import { readThrottle } from "../../src/auth/throttle";
 import type { Env } from "../../src/env";
 import workerModule from "../../src/index";
 import { AUTH_KEY, THROTTLE_KEY } from "../../src/protocol/keys";
@@ -16,6 +19,7 @@ const worker = (workerExports as unknown as { default: { fetch(request: Request)
 // Called directly instead of through the exports, so that spies on the globals also apply to the routes.
 const sameIsolateWorker = workerModule as unknown as { fetch(request: Request, env: Env): Promise<Response> };
 const origin = "https://example.test";
+const wrongDerivedKey = encodeBase64Url(new Uint8Array(32).fill(9));
 const allowedEnv = { ...fixtureEnv, LOGIN_RATE_LIMITER: { limit: async () => ({ success: true }) } };
 
 describe("security operations", () => {
@@ -228,6 +232,39 @@ describe("security operations", () => {
     expect(await stored!.text()).toBe(stableJson(authObject));
   });
 
+  it.each([
+    ["a successful login", "/api/v1/session", derivedKey, 204],
+    ["a rejected login", "/api/v1/session", wrongDerivedKey, 401],
+    ["a successful rotation", "/api/v1/upload-token/rotate", derivedKey, 200],
+    ["a rejected rotation", "/api/v1/upload-token/rotate", wrongDerivedKey, 401],
+  ])("zeroes the derived key after %s", async (_name, path, key, status) => {
+    const cookie = `bp_session=${await createSession(1, fixtureEnv.SESSION_HMAC_KEY)}`;
+    const signing = observeSigning(key);
+
+    const response = await sameIsolateWorker.fetch(proofRequest(path, cookie, key), allowedEnv);
+    vi.restoreAllMocks();
+    expect(signing.derivedKey).toEqual(new Uint8Array(32));
+    expect(response.status).toBe(status);
+    if (status === 401) expect(await response.json()).toMatchObject({ error: { code: "INVALID_CREDENTIALS" } });
+  });
+
+  it("zeroes the MAC, but not the caller's derived key, when the comparison with the stored MAC fails", async () => {
+    const store = await memoryStore();
+    const throttle = await readThrottle(store, LOGIN_LANE.throttleKey);
+    const auth = { ...authObject, password_mac: { ...authObject.password_mac, digest: "malformed" } } as AuthConfig;
+    const derived = decodeBase64Url(derivedKey, 32);
+    const signing = observeSigning(derivedKey);
+
+    const result = await concludePasswordProof(allowedEnv, store, auth, derived, { lane: LOGIN_LANE, throttle });
+    vi.restoreAllMocks();
+    expect(signing.macWhenSigned).toBe(authObject.password_mac.digest);
+    expect(signing.mac).toEqual(new Uint8Array(32));
+    expect(encodeBase64Url(derived)).toBe(derivedKey);
+    expect(result).toBeInstanceOf(Response);
+    expect((result as Response).status).toBe(503);
+    expect(await (result as Response).json()).toMatchObject({ error: { code: "AUTH_UNAVAILABLE" } });
+  });
+
   it("re-checks the session against the snapshot a rotation writes to", async () => {
     const store = await memoryStore();
     const staleEtag = (await store.head(AUTH_KEY))!.etag;
@@ -340,8 +377,26 @@ async function jsonRequest(path: string, value: unknown, cookie?: string): Promi
   return worker.fetch(new Request(`${origin}${path}`, { method: "POST", headers, body }));
 }
 
-function proofRequest(path: string, cookie: string): Request {
-  const body = JSON.stringify({ derived_key: derivedKey });
+// Keeps the buffers that hold the given derived key and its MAC. The code under test works on these same buffers,
+// so their final content is visible to the test.
+function observeSigning(key: string): { derivedKey?: Uint8Array; mac?: Uint8Array; macWhenSigned?: string } {
+  const observed: { derivedKey?: Uint8Array; mac?: Uint8Array; macWhenSigned?: string } = {};
+  const sign = crypto.subtle.sign.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, "sign").mockImplementation(async (algorithm, cryptoKey, data) => {
+    const matches = encodeBase64Url(data as Uint8Array) === key;
+    if (matches) observed.derivedKey = data as Uint8Array;
+    const signature = await sign(algorithm, cryptoKey, data);
+    if (matches) {
+      observed.mac = new Uint8Array(signature);
+      observed.macWhenSigned = encodeBase64Url(signature);
+    }
+    return signature;
+  });
+  return observed;
+}
+
+function proofRequest(path: string, cookie: string, key = derivedKey): Request {
+  const body = JSON.stringify({ derived_key: key });
   return new Request(`${origin}${path}`, { method: "POST", headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json", "Content-Length": String(body.length) }, body });
 }
 

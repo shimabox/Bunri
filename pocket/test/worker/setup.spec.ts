@@ -1,14 +1,17 @@
 import { env, exports as workerExports } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { validAuthConfig } from "../../src/auth/auth-config";
-import { decodeBase64Url } from "../../src/auth/credentials";
+import { decodeBase64Url, encodeBase64Url } from "../../src/auth/credentials";
 import { createSession } from "../../src/auth/session";
 import { buildAuthConfig } from "../../src/auth/setup";
 import type { Env } from "../../src/env";
+import workerModule from "../../src/index";
 import { AUTH_KEY, THROTTLE_KEY } from "../../src/protocol/keys";
 import { derivedKey, uploadToken } from "../helpers/worker-fixture";
 
 const worker = (workerExports as unknown as { default: { fetch(request: Request): Promise<Response> } }).default;
+// Called directly instead of through the exports, so that spies on the globals also apply to the routes.
+const sameIsolateWorker = workerModule as unknown as { fetch(request: Request, env: Env): Promise<Response> };
 const fixtureEnv = env as unknown as Env;
 const url = "https://example.test";
 const setupToken = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
@@ -18,6 +21,7 @@ describe("first-run setup", () => {
   beforeEach(async () => {
     await fixtureEnv.POCKET_BUCKET.delete([AUTH_KEY, THROTTLE_KEY]);
   });
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it("distinguishes absent, invalid, and completed auth", async () => {
     const required = await worker.fetch(new Request(`${url}/api/v1/setup/status`));
@@ -112,6 +116,29 @@ describe("first-run setup", () => {
     expect(await fixtureEnv.POCKET_BUCKET.get(AUTH_KEY)).toBeNull();
   });
 
+  it("zeroes the derived key when a malformed pepper stops the completion", async () => {
+    const cookie = (await authorize()).headers.get("Set-Cookie")!.split(";", 1)[0];
+    const from = Uint8Array.from.bind(Uint8Array) as (...args: unknown[]) => Uint8Array;
+    let decodedKey: Uint8Array | undefined;
+    vi.spyOn(Uint8Array, "from").mockImplementation(((...args: unknown[]) => {
+      const bytes = from(...args);
+      // The route works on this same buffer, so its final content is visible here.
+      if (encodeBase64Url(bytes) === derivedKey) decodedKey = bytes;
+      return bytes;
+    }) as typeof Uint8Array.from);
+
+    const response = await sameIsolateWorker.fetch(
+      postRequest("/api/v1/setup/complete", { derived_key: derivedKey }, cookie),
+      { ...fixtureEnv, PASSWORD_PEPPER: "malformed" },
+    );
+    vi.restoreAllMocks();
+    expect(decodedKey).toEqual(new Uint8Array(32));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "AUTH_UNAVAILABLE" } });
+    expect(response.headers.get("Set-Cookie")).toContain("bp_setup=;");
+    expect(await fixtureEnv.POCKET_BUCKET.get(AUTH_KEY)).toBeNull();
+  });
+
   it("requires same-origin POST and records malformed tokens as generic credential failures", async () => {
     const body = JSON.stringify({ setup_token: "not-a-token" });
     const missingOrigin = await worker.fetch(new Request(`${url}/api/v1/setup/authorize`, {
@@ -157,6 +184,10 @@ async function authorize(): Promise<Response> {
 }
 
 async function post(path: string, value: unknown, cookie?: string): Promise<Response> {
+  return worker.fetch(postRequest(path, value, cookie));
+}
+
+function postRequest(path: string, value: unknown, cookie?: string): Request {
   const body = JSON.stringify(value);
   const headers: Record<string, string> = {
     Origin: url,
@@ -164,5 +195,5 @@ async function post(path: string, value: unknown, cookie?: string): Promise<Resp
     "Content-Length": String(new TextEncoder().encode(body).length),
   };
   if (cookie !== undefined) headers.Cookie = cookie;
-  return worker.fetch(new Request(`${url}${path}`, { method: "POST", headers, body }));
+  return new Request(`${url}${path}`, { method: "POST", headers, body });
 }
