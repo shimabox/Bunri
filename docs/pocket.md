@@ -26,15 +26,15 @@ uv run bunri pocket deploy-status -o out   # URL、バージョン、更新の�
 利用者自身の Bunri Pocket に接続し、生成済みパッケージの MP3 を明示的に同期できます。
 
 ```bash
-bunri pocket connect https://your-pocket.example -o out
-bunri pocket sync '曲名' -o out
-bunri pocket sync '曲名' -o out --no-original
-bunri pocket sync --all -o out
-bunri pocket sync --all -o out --no-original
-bunri pocket delete '曲名' -o out
-bunri pocket delete --song-id abcdef123456 -o out
-bunri pocket delete --select -o out
-bunri pocket reset-password -o out
+uv run bunri pocket connect https://your-pocket.example -o out
+uv run bunri pocket sync '曲名' -o out
+uv run bunri pocket sync '曲名' -o out --no-original
+uv run bunri pocket sync --all -o out
+uv run bunri pocket sync --all -o out --no-original
+uv run bunri pocket delete '曲名' -o out
+uv run bunri pocket delete --song-id abcdef123456 -o out
+uv run bunri pocket delete --select -o out
+uv run bunri pocket reset-password -o out
 ```
 
 ## 接続する
@@ -77,7 +77,7 @@ L/R を同期した後に Bunri Pocket を 0.2.x へ戻すと、その曲は Bun
 
 ### 旧パッケージ
 
-`.bunri-package.json` のない旧パッケージは同期せず、「再生成が必要」と表示します。元の入力ファイルを指定して `bunri <入力ファイル>` を再実行すると MP3 を再出力できます。`out/.cache/` に同じ入力と target のキャッシュが残っていれば、分離処理は省略されます。一括同期では旧パッケージをすべて報告し、それ以外の有効なパッケージの同期を続けます。
+`.bunri-package.json` のない旧パッケージは同期せず、「再生成が必要」と表示します。元の入力ファイルを指定して `uv run bunri <入力ファイル>` を再実行すると MP3 を再出力できます。`out/.cache/` に同じ入力と target のキャッシュが残っていれば、分離処理は省略されます。一括同期では旧パッケージをすべて報告し、それ以外の有効なパッケージの同期を続けます。
 
 <a name="delete"></a>
 
@@ -87,7 +87,7 @@ L/R を同期した後に Bunri Pocket を 0.2.x へ戻すと、その曲は Bun
 
 503、タイムアウト、応答の喪失などで削除の完了を確認できない場合は、同じ song ID の削除を再実行すると安全に収束します。
 
-Bunri Pocket から削除した曲がローカルに残っている場合は `未同期` と表示されます。通常の `bunri pocket sync SAFE_NAME` または Web 画面のアップロード操作で、正式に Bunri Pocket へ復元できます。
+Bunri Pocket から削除した曲がローカルに残っている場合は `未同期` と表示されます。通常の `uv run bunri pocket sync SAFE_NAME` または Web 画面のアップロード操作で、正式に Bunri Pocket へ復元できます。
 
 ## 閲覧パスワードを再設定する
 

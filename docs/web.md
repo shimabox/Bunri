@@ -83,7 +83,7 @@ Bunri Pocket にだけ残っている曲は、ローカルの曲と分けた読�
 ## 主なオプション
 
 ```bash
-bunri-web --port 8330       # 待ち受けポート(既定: 8330)
-bunri-web -o path/to/out    # 出力先ディレクトリ(既定: out。bunri CLI と共有可能)
-bunri-web --no-open         # 起動時のブラウザ自動オープンを無効化
+uv run bunri-web --port 8330       # 待ち受けポート(既定: 8330)
+uv run bunri-web -o path/to/out    # 出力先ディレクトリ(既定: out。bunri CLI と共有可能)
+uv run bunri-web --no-open         # 起動時のブラウザ自動オープンを無効化
 ```

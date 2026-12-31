@@ -13,12 +13,12 @@ uv run bunri song.mp3
 ## 主なオプション
 
 ```bash
-bunri song.mp3 --target vocals             # 抽出対象(既定: guitar)
-bunri song.mp3 --model htdemucs_6s.yaml     # 分離モデルを明示指定(失敗時のフォールバックなし)
-bunri song.mp3 --device cpu                 # auto(既定) | cpu | mps | cuda
-bunri song.mp3 --no-mp3                     # wav のみ出力(mp3 変換をスキップ)
-bunri song.mp3 --no-cache                   # キャッシュを無視して全段再計算
-bunri song.mp3 -o path/to/out               # 出力先ディレクトリ
+uv run bunri song.mp3 --target vocals             # 抽出対象(既定: guitar)
+uv run bunri song.mp3 --model htdemucs_6s.yaml     # 分離モデルを明示指定(失敗時のフォールバックなし)
+uv run bunri song.mp3 --device cpu                 # auto(既定) | cpu | mps | cuda
+uv run bunri song.mp3 --no-mp3                     # wav のみ出力(mp3 変換をスキップ)
+uv run bunri song.mp3 --no-cache                   # キャッシュを無視して全段再計算
+uv run bunri song.mp3 -o path/to/out               # 出力先ディレクトリ
 ```
 
 `--device` に `mps`/`cuda` を明示した場合は、そのデバイスが実際に使えるかを確認します。使えなければエラーになり、知らせずに CPU などへフォールバックすることはありません。`auto` は、利用可能な最良のデバイスを自動で選びます。
@@ -52,14 +52,14 @@ bunri song.mp3 -o path/to/out               # 出力先ディレクトリ
 L のみ / R のみに対応する前に作ったパッケージには、キャッシュに残っている分離済みのギター stem から L/R を追加できます。元の入力音源は不要です。
 
 ```bash
-bunri lr-split '曲名' -o out    # 1 曲だけ(曲名は out/ の下のフォルダ名)
-bunri lr-split --all -o out     # 出力先の全パッケージ
+uv run bunri lr-split '曲名' -o out    # 1 曲だけ(曲名は out/ の下のフォルダ名)
+uv run bunri lr-split --all -o out     # 出力先の全パッケージ
 ```
 
-- 分離済み stem のキャッシュ(`out/.cache/`)が必要です。キャッシュが無い場合は、元の音源から `bunri 元の音源` で再生成してください(分離済みのキャッシュが残っていれば分離処理は省略されます)。
+- 分離済み stem のキャッシュ(`out/.cache/`)が必要です。キャッシュが無い場合は、元の音源から `uv run bunri 元の音源` で再生成してください(分離済みのキャッシュが残っていれば分離処理は省略されます)。
 - L/R の判定結果が記録済みのパッケージはスキップされます。やり直す場合は `--force` を付けます。
 - Web 画面で分離を実行しているときは、完了を待ってから実行してください。
-- 分離の実行と重なって、L/R が古い stem から作られた場合は `bunri lr-split '曲名' --force` で作り直せます。
+- 分離の実行と重なって、L/R が古い stem から作られた場合は `uv run bunri lr-split '曲名' --force` で作り直せます。
 - Web 画面で同じ曲を再アップロードしても、完了済みのパッケージは作り直されないため L/R は追加されません。このコマンドを使ってください。追加した L/R は Web 画面のダウンロード欄にも表示されます。
 
 ## プレイヤーを今のバージョンで作り直す
@@ -67,8 +67,8 @@ bunri lr-split --all -o out     # 出力先の全パッケージ
 練習プレイヤー(`曲名.guitar.player.html` など)はパッケージを作ったときに書き出される HTML なので、Bunri を更新してもそれまでに作ったプレイヤーは古いままです。Bunri を更新したあとにこのコマンドを使うと、既存パッケージのプレイヤーが新しいプレイヤーに置き換わります。
 
 ```bash
-bunri player '曲名' -o out    # 1 曲だけ(曲名は out/ の下のフォルダ名)
-bunri player --all -o out     # 出力先の全パッケージ
+uv run bunri player '曲名' -o out    # 1 曲だけ(曲名は out/ の下のフォルダ名)
+uv run bunri player --all -o out     # 出力先の全パッケージ
 ```
 
 - 書き直すのはプレイヤーの HTML だけです。分離や L/R の計算はせず、音声ファイルやキャッシュも変わりません。
@@ -77,4 +77,4 @@ bunri player --all -o out     # 出力先の全パッケージ
 
 ## 入力ファイル名がサブコマンドと同じ場合
 
-分離する入力ファイルの名前がちょうど `pocket` / `lr-split` / `player` の場合は、サブコマンドと区別するため `bunri ./pocket` のように `./` を付けて指定してください。
+分離する入力ファイルの名前がちょうど `pocket` / `lr-split` / `player` の場合は、サブコマンドと区別するため `uv run bunri ./pocket` のように `./` を付けて指定してください。
