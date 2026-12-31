@@ -481,7 +481,7 @@ class _Operation:
             if wanted is None:
                 raise DeployError(
                     "account",
-                    "Cloudflare のアカウントを読み取れませんでした。`--account-id` で設置先を指定してください。",
+                    "Cloudflare のアカウントを読み取れませんでした。`--account-id` で、使うアカウントの ID を指定してください。",
                 )
             return wanted
         if wanted is not None:
@@ -490,12 +490,12 @@ class _Operation:
             if requested is not None:
                 message = "`--account-id` で指定されたアカウントは、ログインした利用者のアカウントにありません。"
             else:
-                message = "設置先として記録したアカウントが、ログインした利用者のアカウントにありません。設置したときと同じ利用者で許可してください。"
+                message = "連携の記録にある Cloudflare のアカウントが、ログインした利用者のアカウントにありません。Cloudflare に Bunri Pocket を設定したときと同じ利用者で許可してください。"
             raise DeployError("account", message + "\n使えるアカウント:\n" + _account_listing(accounts))
         if len(accounts) > 1:
             raise DeployError(
                 "account",
-                "Cloudflare のアカウントが複数あります。`--account-id` に設置先の ID を付けて、もう一度実行してください。\n"
+                "Cloudflare のアカウントが複数あります。`--account-id` に、使うアカウントの ID を付けて、もう一度実行してください。\n"
                 + _account_listing(accounts),
             )
         return accounts[0].id
@@ -641,8 +641,8 @@ class InstallResult:
 
 
 _STUCK = (
-    "Bunri Pocket の状態が、設置の記録と合いません。Secret には触れずに止めました。"
-    "Cloudflare の画面で、設置した Worker と R2 バケットの状態を確かめてください。"
+    "Bunri Pocket の状態が、連携の記録と合いません。Secret には触れずに止めました。"
+    "Cloudflare の画面で、Bunri Pocket の Worker と R2 バケットの状態を確かめてください。"
 )
 _UNREADABLE = "Bunri Pocket の状態を確かめられませんでした。Secret には触れずに止めました。少し待ってから、もう一度実行してください。"
 
@@ -710,8 +710,8 @@ class _Install(_Operation):
             if requested is not None and requested != recorded:
                 raise DeployError(
                     "arguments",
-                    f"`{option}` が、この出力先の設置の記録と違います。続きから進めるには `{option}` を外してください。"
-                    "別に設置するには、別の出力先(-o)を指定してください。",
+                    f"`{option}` が、この出力先の連携の記録と違います。続きから進めるには `{option}` を外してください。"
+                    "Cloudflare に別の Bunri Pocket を設定するには、別の出力先(-o)を指定してください。",
                 )
 
     def _entry(self, connection: PocketConfig | None) -> str:
@@ -729,7 +729,7 @@ class _Install(_Operation):
             if state.reached("setup_complete"):
                 raise DeployError("stuck", _STUCK)
             return "install"
-        self.ui.say("設置済みの Bunri Pocket の状態を確かめています。")
+        self.ui.say("Cloudflare に設定した Bunri Pocket の状態を確かめています。")
         status = settled_status(
             self.setup_client(state.url), accept=("required", "configured", "unavailable"), sleep=self.sleep
         )
@@ -759,7 +759,7 @@ class _Install(_Operation):
         state = self.state
         assert state is not None and state.url is not None
         self.ui.say(
-            "Bunri Pocket の設置と初回設定は済んでいます。閲覧パスワードで入り直して、接続設定を作ります"
+            "Cloudflare への Bunri Pocket の設定と、初回設定は済んでいます。閲覧パスワードで入り直して、接続設定を作ります"
             "(Cloudflare へのログインは要りません)。"
         )
         self.credential.prepare("current")
@@ -888,7 +888,7 @@ class _Install(_Operation):
                 if wrangler.deployments(config, name) is not None:
                     raise DeployError(
                         "name_taken",
-                        f"設置の途中で、同じ名前の Worker「{name}」がほかで作られました。Secret を入れずに止めました。"
+                        f"連携の途中で、同じ名前の Worker「{name}」がほかで作られました。Secret を入れずに止めました。"
                         "別の出力先(-o)で、`--name` で別の名前を指定してください。",
                     )
         wrangler.put_secrets(config, name, keys.worker_secrets)
@@ -901,7 +901,7 @@ class _Install(_Operation):
             url = validate_base_url(record.targets[0])
         except (IndexError, ValueError):
             raise DeployError(
-                "deploy", "deploy は終わりましたが、設置先の URL を確かめられませんでした。" + messages.R2_HINT
+                "deploy", "deploy は終わりましたが、Bunri Pocket の URL を確かめられませんでした。" + messages.R2_HINT
             ) from None
         self.save(
             stage="deployed",
@@ -1021,7 +1021,7 @@ class _Update(_Operation):
         if state.stage != "connected" or connection is None:
             raise DeployError(
                 "not_installed",
-                "Bunri Pocket の設置が途中か、接続設定がありません。"
+                "Bunri Pocket との連携が途中か、接続設定がありません。"
                 f"先に `{messages.command('deploy', self.out)}` を実行してください。",
             )
         self.state, self.connection = state, connection
@@ -1064,7 +1064,7 @@ class _Update(_Operation):
         if self.state.owns_url(url):
             return
         if not self.ask(messages.connection_question(url, self.state.worker_name)):
-            raise DeployError("other_connection", "この出力先の接続先は、Bunri が設置した Bunri Pocket ではありません。deploy せずに止めました。")
+            raise DeployError("other_connection", "この出力先の接続先は、Bunri から設定した Bunri Pocket ではありません。deploy せずに止めました。")
         self.save(confirmed_url=url)
 
     # U2 to U5
@@ -1187,11 +1187,11 @@ def _describe(out: Path, say: Callable[[str], None]) -> None:
     shipped = bundled or "なし(この Bunri には一式が入っていません)"
     state = read_state(out)
     if state is None:
-        say("設置: なし(この出力先に、Bunri が設置した記録はありません)")
+        say("連携の記録: なし(この出力先に、Bunri から Bunri Pocket を設定した記録はありません)")
         say(f"この Bunri が持つバージョン: {shipped}")
         return
-    unfinished = f"設置: 途中(`{messages.command('deploy', out)}` で続きから進みます)"
-    say("設置: 済み" if state.stage == "connected" else unfinished)
+    unfinished = f"連携の記録: 途中(`{messages.command('deploy', out)}` で続きから進みます)"
+    say("連携の記録: 完了" if state.stage == "connected" else unfinished)
     # A record that says nothing was made yet does not decide the name.
     say(f"名前: {state.worker_name if state.reached('bucket_creating') else '未定'}")
     say(f"URL: {plain(state.url) if state.url is not None else '未定'}")
@@ -1205,7 +1205,7 @@ def _describe(out: Path, say: Callable[[str], None]) -> None:
         say("接続設定: なし")
         return
     if not state.owns_url(connection.base_url):
-        say(f"接続先が、設置したときの URL と違います: {plain(connection.base_url)}")
+        say(f"接続先が、Bunri から設定した Bunri Pocket の URL と違います: {plain(connection.base_url)}")
         return
     running = _running_version(connection)
     say(f"稼働中のバージョン: {running or '読み取れません'}")

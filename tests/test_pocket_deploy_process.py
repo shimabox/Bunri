@@ -274,7 +274,7 @@ def test_ctrl_c_is_ignored_while_cleaning_up(world):
 
 def test_ctrl_c_at_the_password_changes_nothing(world):
     terminal = world.start("deploy")
-    terminal.answer("設置を始めますか", "y")
+    terminal.answer("連携を始めますか", "y")
     terminal.expect("閲覧パスワード:")
     terminal.send("\x03")
     assert terminal.wait() == 130, terminal.output
@@ -310,7 +310,7 @@ def test_a_login_left_by_a_kill_is_removed_by_the_next_command(world):
 
     status = world.run("deploy-status")
     assert status.process.returncode == 0, status.output
-    assert "ログイン情報が残っていました" in status.output and "設置: 途中" in status.output
+    assert "ログイン情報が残っていました" in status.output and "連携の記録: 途中" in status.output
     assert world.cloud.commands == ["logout"]
     world.assert_logged_out()
 
@@ -319,7 +319,7 @@ LEFT = "ログイン情報が残っていました"
 REFUSED = {
     ("deploy", "bundle"): "この Bunri には Bunri Pocket の一式が入っていません",
     ("update", "bundle"): "この Bunri には Bunri Pocket の一式が入っていません",
-    ("deploy", "keyboard"): "設置には端末が必要です",
+    ("deploy", "keyboard"): "連携には端末が必要です",
     ("update", "keyboard"): "確認入力には端末が必要です",
 }
 
@@ -419,7 +419,7 @@ def test_a_signal_does_not_keep_a_leftover_login_from_being_removed(world, signu
     world.cloud.release("logout")
     assert status.wait() == code, status.output
     assert world.cloud.commands == ["logout"] and LEFT in status.output
-    assert ("設置: 途中" in status.output) == (code == 0)
+    assert ("連携の記録: 途中" in status.output) == (code == 0)
     world.assert_logged_out()
 
 

@@ -233,7 +233,7 @@ def test_an_installation_that_cannot_clean_up_is_not_a_success(world, monkeypatc
         real(path, *args, **options)
 
     monkeypatch.setattr(shutil, "rmtree", rmtree)
-    with pytest.raises(DeployError, match="設置は終わりましたが、片付けが終わっていません") as stopped:
+    with pytest.raises(DeployError, match="Bunri Pocket と連携できましたが、片付けが終わっていません") as stopped:
         world.install()
     # Everything else is done and recorded.
     assert stopped.value.kind == "cleanup" and world.cloud.commands[-1] == "logout"

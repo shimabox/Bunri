@@ -872,7 +872,7 @@ class Terminal:
         self.send(reply + "\n")
 
     def install_dialogue(self, password: str = PASSWORD) -> None:
-        self.answer("設置を始めますか", "y")
+        self.answer("連携を始めますか", "y")
         self.answer_hidden("閲覧パスワード:", password)
         self.answer_hidden("閲覧パスワード(確認):", password)
 
