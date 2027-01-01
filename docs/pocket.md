@@ -8,7 +8,7 @@ Bunri から連携と更新ができます。連携は、Web 画面の「[Bunri 
 
 次のものが必要です。
 
-- Cloudflare のアカウント。R2 の有効化(支払い方法の登録が必要です)と、workers.dev のサブドメインの登録を済ませておきます
+- Cloudflare のアカウント。R2 の有効化(支払い方法の登録が必要です)と、workers.dev のサブドメインの登録を済ませておきます。
 - Node.js 22.19.0 以上(npm を含む)
 
 ```bash
@@ -57,7 +57,7 @@ Bunri Pocket への https 接続は、環境変数 `https_proxy` と `no_proxy` 
 
 - 原曲の MP3(`--no-original` で除外できます)
 - `<target>.mp3` と `<target>.backing.mp3`
-- L/R がある曲では `<target>.left.mp3` と `<target>.right.mp3`。L/R に分かれていない曲では、L/R について「分かれていない」という判定だけを送ります
+- L/R がある曲では `<target>.left.mp3` と `<target>.right.mp3`。L/R に分かれていない曲では、L/R について「分かれていない」という判定だけを送ります。
 
 MP3 のタグと曲の識別子は、README の「[外へ送られるもの](../README.md#sent)」を参照してください。
 
