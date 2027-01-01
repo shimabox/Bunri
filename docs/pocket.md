@@ -17,7 +17,7 @@ uv run bunri pocket update -o out          # Bunri から設定した Bunri Pock
 uv run bunri pocket deploy-status -o out   # URL、バージョン、更新の有無を見る
 ```
 
-`update` で更新できるのは、Web 画面の「はじめて使う」か `bunri pocket deploy` で連携し、Bunri と接続している Bunri Pocket だけです。`-o` には連携したときと同じ出力先を指定します。手動で設置した場合は、[pocket/README.md](../pocket/README.md) の「設置と更新」を参照してください。
+`update` で更新できるのは、Web 画面の「はじめて使う」か `bunri pocket deploy` で連携し、Bunri と接続している Bunri Pocket だけです。`-o` には連携したときと同じ出力先を指定します。手動で設定した場合は、[pocket/README.md](../pocket/README.md) の「連携と更新」を参照してください。
 
 費用は Cloudflare から利用者に請求されます。無料の枠がありますが、R2 には使いすぎを自動で止める仕組みがありません。
 
