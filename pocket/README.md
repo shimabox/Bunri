@@ -15,12 +15,12 @@ R2 には hard spending cap（支出上限）がありません。使用量ア�
 ## 必要なもの
 
 - Cloudflare アカウント
-- Node.js 22.19.0 以上（npm を含む。設置と更新、次章の値の生成のため）
-- Bunri v0.11.0 以降（設置と更新のため）。設置済みの Bunri Pocket 0.3.0 以降に新しく接続するだけなら、v0.7.0 以降で使えます（v0.6.0 以前の Bunri は接続時の確認で止まります。すでに接続済みの設定はそのまま使えます）
+- Node.js 22.19.0 以上（npm を含む。連携と更新、次章の値の生成のため）
+- Bunri v0.12.0 以降（画面から連携するため。コマンドでの連携と更新は v0.11.0 以降）。すでにある Bunri Pocket 0.3.0 以降に新しく接続するだけなら、v0.7.0 以降で使えます（v0.6.0 以前の Bunri は接続時の確認で止まります。すでに接続済みの設定はそのまま使えます）。
 
 ## 3値の生成
 
-手動で設置するときや、認証設定を作り直すときに Cloudflare へ設定する3値と、初回ウィザードだけに入力する生のセットアップトークンを一度に生成します。次のコマンド自体に Secret は含まれないため、値をコマンドライン引数や shell history に残しません。
+手動で設定するときや、認証設定を作り直すときに Cloudflare へ設定する3値と、初回ウィザードだけに入力する生のセットアップトークンを一度に生成します。次のコマンド自体に Secret は含まれないため、値をコマンドライン引数や shell history に残しません。
 
 ```sh
 node --input-type=module -e 'import{randomBytes,createHash}from"node:crypto";const tokenBytes=randomBytes(32),setupToken=tokenBytes.toString("base64url"),domain=Buffer.from("bunri-pocket/setup-token/v1\0","utf8"),setupTokenHash=createHash("sha256").update(Buffer.concat([domain,tokenBytes])).digest("base64url"),passwordPepper=randomBytes(32).toString("base64url"),sessionHmacKey=randomBytes(32).toString("base64url");console.log(`Cloudflare へ設定する3値:\nSETUP_TOKEN_HASH=${setupTokenHash}\nPASSWORD_PEPPER=${passwordPepper}\nSESSION_HMAC_KEY=${sessionHmacKey}\n\n利用者だけが保管し、初回ウィザードへ入力する生トークン:\nSETUP_TOKEN=${setupToken}`)'
@@ -30,19 +30,23 @@ node --input-type=module -e 'import{randomBytes,createHash}from"node:crypto";con
 
 出力はその場でパスワードマネージャーなどへ保存してください。上の3値だけを Cloudflare へ入力します。生トークンは利用者だけが保持し、Cloudflare、リポジトリ、issue、チャット、画面キャプチャ、build log を含むログには保存しないでください。
 
-## 設置と更新
+## 連携と更新
 
-設置と更新は、Bunri から行います。Bunri に入っている設置用の一式（ビルド済みの Bunri Pocket）を、利用者自身の Cloudflare アカウントへ送ります。GitHub アカウントやリポジトリの複製は要りません。Bunri のフォルダで、次のコマンドを実行します。
+連携と更新は、Bunri から行います。Bunri に入っているビルド済みの Bunri Pocket を、利用者自身の Cloudflare アカウントに設定します。GitHub アカウントやリポジトリの複製は要りません。
+
+初めて連携するときは、Bunri の画面の「Bunri Pocket と連携」から「はじめて使う」を選びます。画面の写真つきの手順は、[取扱説明書](https://shimabox.github.io/Bunri/#install)を参照してください。
+
+更新はコマンドで行います。連携もコマンドでできます。Bunri のフォルダで、次のコマンドを実行します。
 
 ```sh
-uv run bunri pocket deploy -o out          # 設置する
+uv run bunri pocket deploy -o out          # 連携する
 uv run bunri pocket update -o out          # 更新する
 uv run bunri pocket deploy-status -o out   # URL、バージョン、更新の有無を見る
 ```
 
-画面の写真つきの手順は、[取扱説明書](https://shimabox.github.io/Bunri/#install)を参照してください。`deploy` は、3つの Secret の設定、初回設定、Bunri との接続まで行うため、「3値の生成」と「初回ウィザード」の操作は要りません。`update` で更新できるのは、`deploy` で設置し、Bunri と接続している Bunri Pocket だけです。`-o` には、設置したときと同じ出力先を指定します。
+画面からの連携も `deploy` も、3つの Secret の設定、初回設定、Bunri との接続まで行うため、「3値の生成」と「初回ウィザード」の操作は要りません。`update` で更新できるのは、画面の「はじめて使う」か `deploy` で連携し、Bunri と接続している Bunri Pocket だけです。`-o` には、連携したときと同じ出力先を指定します。
 
-Bunri を使わずに設置する場合は、[手動セットアップ手順](docs/phase1a-manual-setup.md)に従います。
+Bunri を使わずに設定する場合は、[手動セットアップ手順](docs/phase1a-manual-setup.md)に従います。
 
 稼働中のバージョンは、Bunri Pocket の設定画面の末尾に表示されます。更新した後は PWA を開き直し、設定画面でバージョンが上がったことを確認してください。
 
@@ -50,23 +54,23 @@ Bunri から更新しても、3つの Secret と閲覧パスワードは維持�
 
 手動の再デプロイでも維持されるかは、確かめていません。手動で再デプロイするときは、前後に3つの Secret 名が設定されていることを値を表示せず確認し、必要なら安全な保管場所から再設定してください。`wrangler.jsonc` の `secrets.required` により、Wrangler は不足した Secret があるデプロイをエラーにします。
 
-## 設置の完了と URL
+## 設定の完了と URL
 
-設置が成功したことを確認し、結果に示された HTTPS URL を開きます。
+Cloudflare への設定が成功したことを確認し、結果に示された HTTPS URL を開きます。
 
 失敗した場合は、3つの Secret がすべて設定されていることと、最初に出たエラーを確認してください。Secret の値そのものをログや問い合わせ文へ貼らないでください。
 
 ## 初回ウィザード
 
-手動で設置したときと、認証設定を作り直すときの操作です。空の R2 bucket で URL を開くと初回セットアップ画面が表示されます。利用者だけが保管した43文字の生セットアップトークンと、新しく決める閲覧パスワードを入力して所有者設定を完了します。`SETUP_TOKEN_HASH` を入力する場所ではありません。
+手動で設定したときと、認証設定を作り直すときの操作です。空の R2 bucket で URL を開くと初回セットアップ画面が表示されます。利用者だけが保管した43文字の生セットアップトークンと、新しく決める閲覧パスワードを入力して所有者設定を完了します。`SETUP_TOKEN_HASH` を入力する場所ではありません。
 
 閲覧パスワードは12 Unicodeコードポイント以上が必要です。16文字以上、または十分に長いパスフレーズを推奨します。PBKDF2 はブラウザー内で実行され、平文パスワードは Worker へ送信されません。
 
 ## アップロードトークンの保管
 
-Bunri から設置したときは、アップロードトークンを Bunri が出力先の `.pocket/config.json` に平文で保存します。画面には表示されません。
+Bunri から連携したときは、アップロードトークンを Bunri が出力先の `.pocket/config.json` に平文で保存します。画面には表示されません。
 
-手動で設置したときは、セットアップの最後にアップロードトークンが一度だけ表示されます。パスワードマネージャーなど安全な場所へ保存してから Bunri Pocket を開いてください。このトークンは Bunri から音源をアップロードするための資格情報であり、閲覧パスワードや生セットアップトークンとは別の用途です。
+手動で設定したときは、セットアップの最後にアップロードトークンが一度だけ表示されます。パスワードマネージャーなど安全な場所へ保存してから Bunri Pocket を開いてください。このトークンは Bunri から音源をアップロードするための資格情報であり、閲覧パスワードや生セットアップトークンとは別の用途です。
 
 アップロードトークンをリポジトリ、issue、チャット、ログへ残さないでください。画面を離れた後に同じ値を再表示することはできません。
 
@@ -143,7 +147,7 @@ Bunri が Bunri Pocket へ接続済みなら、Bunri の閲覧パスワード再
 
 - 曲とアップロードトークンはそのまま残ります。Bunri を接続し直す必要はありません。
 - 再設定すると、ログイン済みの端末はすべてログアウトされます。新しいパスワードでログインし直してください。
-- Bunri Pocket 0.4.0 以降と Bunri v0.9.0 以降が必要です。コマンドラインでは `bunri pocket reset-password -o <出力先>` を実行します。Web 画面では、ヘッダーの「Bunri Pocket の設定」から「閲覧パスワードを再設定」を選びます。操作の詳細は Bunri の README を参照してください。
+- Bunri Pocket 0.4.0 以降と Bunri v0.9.0 以降が必要です。コマンドラインでは `bunri pocket reset-password -o <出力先>` を実行します。Web 画面では、ヘッダーの「Bunri Pocket の設定」から「閲覧パスワードを再設定」を選びます。操作の詳細は、Bunri の[コマンドの説明](../docs/pocket.md)と[Web 画面の説明](../docs/web.md)を参照してください。
 - 再設定の直前にログインを続けて失敗していた場合、最大60秒は新しいパスワードでもログインが待たされます。少し待ってからログインしてください。
 
 ### Bunri の設定も失った場合
@@ -184,7 +188,7 @@ Bunri Pocket は HTTPS だけで使います。0.7.3 以降、画面の応答に
 ## トラブルシューティング
 
 - Secret の入力値が分からない: 「3値の生成」のコマンドをもう一度実行し、新しい一式として3値と生トークンを保管します。異なる実行回の値を混ぜず、生トークンは Cloudflare へ入力しません。
-- 初回ウィザードが出ない: 正しいデプロイ URL を開いているかを確認します。通常ログイン画面が出る場合は所有者設定済みの可能性があります。既存データを削除せず、設置先の Worker と R2 bucket を確認してください。
+- 初回ウィザードが出ない: 正しいデプロイ URL を開いているかを確認します。通常ログイン画面が出る場合は所有者設定済みの可能性があります。既存データを削除せず、Bunri Pocket の Worker と R2 bucket を確認してください。
 - セットアップ完了応答またはアップロードトークンを失った: 閲覧パスワードで通常ログインし、設定画面からアップロードトークンを再発行します。
 - 閲覧パスワードを変えたい: 今のパスワードを覚えているなら、ログイン後に設定画面の「パスワードを変更」から変更します。ほかの端末はログアウトされ、曲とアップロードトークンは残ります。Bunri Pocket 0.5.0 以降が必要です。
 - 閲覧パスワードを忘れた: 覚えているなら設定画面から変更できます。忘れた場合、Bunri が接続済みなら、Bunri の閲覧パスワード再設定機能で決め直します。曲とアップロードトークンは残り、すべての端末がログアウトされます。Bunri Pocket 0.4.0 以降と Bunri v0.9.0 以降が必要です。Bunri の設定も失った場合は、「復旧手順」の「Bunri の設定も失った場合」に従います。
@@ -212,6 +216,6 @@ make pocket-test   # 型検査と全テスト
 
 `make` を使わない場合は、`pocket/` で `npm ci`、`npm run typecheck`、`npm test`、`npm run dev` を実行します。
 
-バージョンの上げ方は [Pocket のバージョンの上げ方](docs/releasing.md)、Bunri に入れる設置用の一式は [設置用の一式の契約](docs/deploy-bundle.md)を参照してください。ローカル fixture、手動デプロイ、HTTPS preview と実機 PWA 検収の詳細は [手動セットアップ手順](docs/phase1a-manual-setup.md)を参照してください。fixture の値は公開テスト専用で、本番へ転用しないでください。
+バージョンの上げ方は [Pocket のバージョンの上げ方](docs/releasing.md)、Bunri に入れるビルド済みの一式は [設置用の一式の契約](docs/deploy-bundle.md)を参照してください。ローカル fixture、手動デプロイ、HTTPS preview と実機 PWA 検収の詳細は [手動セットアップ手順](docs/phase1a-manual-setup.md)を参照してください。fixture の値は公開テスト専用で、本番へ転用しないでください。
 
 API とストレージ形式の契約は [プロトコル v1](docs/protocol-v1.md)を参照してください。PWA は Service Worker や認証付き音源のオフライン保存を行いません。開発時もパスワード、derived key、Cookie、Secret をブラウザー storage、URL、Git 管理対象へ保存しないでください。
