@@ -6,6 +6,10 @@ Bunri (分離, "separation") extracts a single instrument stem (guitar by defaul
 |---|---|---|
 | ![アップロード](docs/images/upload.png) | ![曲一覧](docs/images/web-ui.png) | ![練習プレイヤー](docs/images/player.png) |
 
+作った音源は、[Bunri Pocket](#pocket) を使うとスマートフォンでも聴けます。
+
+![スマートフォンで開いた Bunri Pocket。曲一覧、曲名で探す画面、音を切り替える画面、ゆっくりくり返し再生する画面](docs/images/pocket.png)
+
 音源から特定の楽器パート(まずはギター)の stem を抽出し、練習用パッケージを作るツールです。パッケージには、その楽器だけの音、その楽器を抜いた伴奏、原曲と、オフラインで再生できる HTML プレイヤーが入ります。
 
 初めての方は画面の写真つきの[取扱説明書](https://shimabox.github.io/Bunri/)をご覧ください。Bunri の入れ方からスマートフォンで聴く方法までを説明しています。
@@ -66,6 +70,8 @@ make web
 - 初回の分離時に、分離モデル(約45MB〜、対象楽器による)がこのフォルダ内の `models/` へ自動でダウンロードされます。保存先の変更とファイルの検証は「[分離モデル](docs/cli.md#models)」、削除方法は「[アンインストール](docs/install.md#uninstall)」を参照してください。
 - 分離には Apple Silicon の GPU(MPS)でも1曲あたり数分〜20分程度かかります。
 - Web 画面には認証がありません。ほかの人もログインするマシンでは使わないか、使い終わったらすぐに止めてください。詳しくは「[認証がないことの注意](docs/web.md#security)」を参照してください。
+
+<a name="pocket"></a>
 
 ## Bunri Pocket(スマートフォンで聴く)
 
