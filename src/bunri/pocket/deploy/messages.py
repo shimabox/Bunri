@@ -59,7 +59,7 @@ CONNECTION_NOT_REMOVED = (
 LOGIN_NOT_REMOVED = "ログイン情報を消せませんでした。次のディレクトリを削除してください: "
 WORK_NOT_REMOVED = "作業用のファイルを消せませんでした。次のディレクトリを削除してください: "
 # The work itself is done and recorded; what is left is named below these.
-INSTALLED_NOT_CLEAN = "Bunri Pocket の設置は終わりましたが、片付けが終わっていません。"
+INSTALLED_NOT_CLEAN = "Bunri Pocket と連携できましたが、片付けが終わっていません。"
 UPDATED_NOT_CLEAN = "Bunri Pocket の更新は終わりましたが、片付けが終わっていません。"
 
 
@@ -69,29 +69,29 @@ def after_removing(out: object) -> str:
 
 def no_record(out: object) -> str:
     return (
-        "この出力先には、Bunri が設置した Bunri Pocket の記録がありません。"
-        f"設置するには `{command('deploy', out)}` を実行してください。"
+        "この出力先には、Bunri から設定した Bunri Pocket の記録がありません。"
+        f"Cloudflare に Bunri Pocket を設定するには `{command('deploy', out)}` を実行してください。"
     )
 
 
-TTY_REQUIRED = "設置には端末が必要です(閲覧パスワードの入力のため)。"
+TTY_REQUIRED = "連携には端末が必要です(閲覧パスワードの入力のため)。"
 UPDATE_TTY_REQUIRED = "確認入力には端末が必要です。自動化では --yes を指定してください。"
 CONFIRM_TTY_REQUIRED = "確認が必要ですが、端末ではないため止めました。端末から、もう一度実行してください。"
 
-INSTALL_QUESTION = "設置を始めますか？"
+INSTALL_QUESTION = "連携を始めますか？"
 UPDATE_QUESTION = "更新を始めますか？"
-INSTALL_DECLINED = "設置を取り消しました。何も変えていません。"
+INSTALL_DECLINED = "連携を取り消しました。何も変えていません。"
 UPDATE_DECLINED = "更新を取り消しました。何も変えていません。"
 
 INSTALL_INTRO = """\
-Bunri Pocket を、あなたの Cloudflare アカウントに設置します。
+Bunri Pocket を、あなたの Cloudflare アカウントに設定して、連携します。
 
 - 必要なもの: Cloudflare のアカウントと、R2(ファイルの保存場所)の有効化。R2 を有効にするには、支払い方法の登録が必要です。
 - 料金: Cloudflare からあなたに請求されます。R2 は毎月 10 GB までの保存が無料で、Workers の無料プランは 1 日 10 万回までのアクセスが無料です。無料枠は、同じアカウントのほかの用途と共通です。
 - 上限はありません: R2 には、使いすぎを自動で止める仕組みがありません。10 GB を超えた分は、保存した量に応じて料金がかかります。
 - Bunri に許可する権限: アカウントとユーザーの情報の読み取りと、Workers の変更です。この権限は Bunri Pocket だけに限定できず、同じアカウントのほかの Workers や R2 も変更できます。Bunri が操作するのは Bunri Pocket の分だけです。
-- ログイン情報: 設置や更新の間だけ、このパソコンの中に保存します。終わったら消すので、更新のたびに Cloudflare での許可が必要です。
-- やめるとき: Bunri をやめても、Cloudflare に設置したものと曲のデータは残ります。不要なら Cloudflare の画面で削除してください。"""
+- ログイン情報: 連携や更新の処理中だけ、このパソコンの中に保存します。終わったら消すので、更新のたびに Cloudflare での許可が必要です。
+- やめるとき: Bunri をやめても、Cloudflare に設定した Bunri Pocket と曲のデータは残ります。不要なら Cloudflare の画面で削除してください。"""
 
 PRICING = """\
 - 料金の詳細: R2 https://developers.cloudflare.com/r2/pricing/ と Workers https://developers.cloudflare.com/workers/platform/pricing/ を見てください。"""
@@ -107,7 +107,7 @@ def install_intro(name: str, node_minimum: str, out: object) -> str:
             INSTALL_INTRO,
             f"- 作るもの: Worker「{name}」と、R2 バケット「{name}」。",
             f"- Node.js {node_minimum} 以上が必要です。",
-            "- 初回だけ、設置に使う wrangler を npm の registry(registry.npmjs.org)から取得します"
+            "- 初回だけ、連携に使う wrangler を npm の registry(registry.npmjs.org)から取得します"
             "(ダウンロード 約 65 MB、展開後 約 240 MB)。",
             PRICING,
             forced_stop(out),
@@ -131,7 +131,7 @@ def update_intro(name: str, current: str, target: str, out: object) -> str:
 
 
 TOOLS_DOWNLOAD = (
-    "設置に使う wrangler を取得します(初回だけ。ダウンロード 約 65 MB、展開後 約 240 MB)。"
+    "連携に使う wrangler を取得します(初回だけ。ダウンロード 約 65 MB、展開後 約 240 MB)。"
     "数分かかることがあります。"
 )
 
@@ -147,7 +147,7 @@ R2_HINT = "R2 と workers.dev が有効か確かめてから、もう一度実�
 
 
 def connection_question(url: str, name: str) -> str:
-    return f"接続先({plain(url)})が、設置したときの URL と違います。{name} に割り当てた独自ドメインですか"
+    return f"接続先({plain(url)})が、Bunri から設定した Bunri Pocket の URL と違います。{name} に割り当てた独自ドメインですか"
 
 
 def external_change(source: str | None, trigger: str | None, pending: bool) -> str:

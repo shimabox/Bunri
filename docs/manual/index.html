@@ -112,8 +112,8 @@ make setup</code></pre>
 <p>音声ファイルがほしいときは、曲の「ダウンロード」から、MP3 か WAV を選びます。</p></section>
 
 <section id="install"><h2>Bunri Pocket を用意する</h2>
-<p>最初の 1 回だけの作業です。パソコンでコマンドを 1 つ実行して、ブラウザで 1 回許可します。</p>
-<div class="note"><p><b>Bunri 0.11.0 以降</b>が必要です。前から Bunri を使っている人は、先に <a href="#update-bunri">Bunri を新しくして</a>ください。初めて入れた人は、そのままで大丈夫です。</p></div>
+<p>最初の 1 回だけの作業です。Bunri の画面のボタンを押して、ブラウザで 1 回許可します。</p>
+<div class="note"><p>画面のボタンは、<b>Bunri 0.12.0 以降</b>にあります。前から Bunri を使っている人は、先に <a href="#update-bunri">Bunri を新しくして</a>ください。初めて入れた人は、そのままで大丈夫です。</p></div>
 <h3>費用を確かめる</h3>
 <p>Bunri Pocket は、あなたの Cloudflare アカウントで動きます。料金がかかる場合は、Cloudflare からあなたに請求されます。</p>
 <table>
@@ -126,30 +126,35 @@ make setup</code></pre>
 <ol><li><b>Node.js 22.19.0 以上</b>(npm を含む)。<code>node --version</code> と <code>npm --version</code> で確かめられます。入っていなければ、<a href="https://nodejs.org/ja/download">公式ページ</a>から入れます。</li>
 <li><b>Cloudflare のアカウント</b>。<a href="https://dash.cloudflare.com/sign-up">登録の画面</a>でメールアドレスとパスワードを決め、「Create Account」を押します。確認のメールが届くので、済ませておきます。</li>
 <li><b>R2 の有効化</b>。<a href="https://dash.cloudflare.com/">Cloudflare の画面</a>で「ストレージとデータベース」→「R2 オブジェクトストレージ」を開き、案内に沿って申し込みます。カードなどの支払い方法の登録が必要です。</li>
-<li><b>workers.dev のサブドメイン</b>。Bunri Pocket の URL の一部になる名前です。Cloudflare の画面で「コンピュート」→「Workers &amp; Pages」を開き、「アカウントの詳細」の「サブドメイン」に <code>○○.workers.dev</code> と出ていれば、用意は済んでいます。出ていなければ、<a href="https://dash.cloudflare.com/?to=/:account/workers/onboarding">登録の画面</a>で名前を決めます。登録していないと、設置が途中で止まります。</li>
+<li><b>workers.dev のサブドメイン</b>。Bunri Pocket の URL の一部になる名前です。Cloudflare の画面で「コンピュート」→「Workers &amp; Pages」を開き、「アカウントの詳細」の「サブドメイン」に <code>○○.workers.dev</code> と出ていれば、用意は済んでいます。出ていなければ、<a href="https://dash.cloudflare.com/?to=/:account/workers/onboarding">登録の画面</a>で名前を決めます。登録していないと、連携が途中で止まります。</li>
 </ol>
-<h3>設置のコマンドを実行する</h3>
-<p>ターミナルで、<a href="#where">Bunri のフォルダ</a>に移動して実行します。<code>out</code> は、作った練習用の曲が入るフォルダの名前です。変えていなければ、このままで大丈夫です。</p>
-<pre><code>uv run bunri pocket deploy -o out</code></pre>
-<p>作るものと料金の説明が出ます。読んで、よければ <code>y</code> を入力します。</p>
+<h3>Bunri の画面から連携を始める</h3>
+<p>ターミナルで、<a href="#where">Bunri のフォルダ</a>に移動して <code>make web</code> を実行し、Bunri の画面を開きます。</p>
+<ol><li>上の「Bunri Pocket と連携」を押します。</li>
+<li>「はじめて使う」を押します。</li>
+<li>作るものと料金の説明が出ます。読んで、よければ「連携を始める」を押します。</li></ol>
+<figure><img src="web-choose.png" alt="「はじめて使う」と「もう Bunri Pocket がある」を選ぶ画面"><figcaption>「Bunri Pocket と連携」を押すと出る画面。</figcaption></figure>
+<div class="note"><p>連携が済むまで、Bunri の画面を再読み込みしないでください。ターミナルも閉じないでください。</p></div>
 <h3>閲覧パスワードを決める</h3>
-<p>Bunri Pocket に入るためのパスワードです。12 文字以上で、同じものを 2 回入力します。入力中の文字は画面に出ません。スマホでも使うので、パスワードマネージャーなどに控えてください。</p>
+<p>Bunri Pocket に入るためのパスワードです。12 文字以上で、同じものを 2 回入力して「次へ」を押します。「パスワードを表示する」にチェックを入れると、入力した文字を確かめられます。スマホでも使うので、パスワードマネージャーなどに控えてください。</p>
 <h3>ブラウザで許可する</h3>
-<p>ターミナルに、URL と短いコードが出ます。<b>5 分以内</b>に、次の 3 つを済ませます。</p>
-<pre><code>ブラウザで次の URL を開き、コードを入力して、許可してください。
-  URL: https://dash.cloudflare.com/oauth2/device/verify
-  コード: ********
-制限時間は 5 分です。許可されるまで待っています…</code></pre>
-<figure><img src="step-code.png" alt="コードを入力する Cloudflare の画面"><figcaption>1. URL を開き、ターミナルに出たコードを入れて「Continue」を押します。</figcaption></figure>
-<figure><img src="step-authorize.png" alt="Wrangler にアクセスを許可する Cloudflare の画面"><figcaption>2. 自分のアカウントになっていることを確かめて、「Authorize」を押します。Wrangler は、設置に使う Cloudflare 公式のツールです。</figcaption></figure>
-<figure><img src="step-granted.png" alt="許可が終わったことを示す画面"><figcaption>3. この画面が出たら許可は終わりです。閉じて、ターミナルに戻ります。</figcaption></figure>
+<p>Bunri の画面に、URL と短いコードが出ます。<b>5 分以内</b>に、次の 3 つを済ませます。</p>
+<figure><img src="web-login.png" alt="Cloudflare の URL とコードが出た Bunri の画面"><figcaption>Bunri の画面。灰色の所に、あなたのコードが出ます。</figcaption></figure>
+<figure><img src="step-code.png" alt="コードを入力する Cloudflare の画面"><figcaption>1. URL を開き、Bunri の画面に出たコードを入れて「Continue」を押します。</figcaption></figure>
+<figure><img src="step-authorize.png" alt="Wrangler にアクセスを許可する Cloudflare の画面"><figcaption>2. 自分のアカウントになっていることを確かめて、「Authorize」を押します。Wrangler は、連携に使う Cloudflare 公式のツールです。</figcaption></figure>
+<figure><img src="step-granted.png" alt="許可が終わったことを示す画面"><figcaption>3. この画面が出たら許可は終わりです。閉じて、Bunri の画面に戻ります。</figcaption></figure>
 <div class="note"><p>この許可では、同じアカウントのほかの Workers や R2 も変更できます。Bunri が操作するのは Bunri Pocket の分だけで、終わるとログイン情報を消します。</p></div>
 <h3>終わるのを待つ</h3>
-<p>あとは自動で進みます。次の表示が出たら完了です。この URL が、あなたの Bunri Pocket の場所です。</p>
-<pre><code>Bunri Pocket を設置しました: https://bunri-pocket.&lt;あなたの名前&gt;.workers.dev</code></pre>
-<p>Cloudflare の画面では、次の 2 か所に <code>bunri-pocket</code> が増えています(写真は試験用の名前です。灰色の部分は隠してあります)。</p>
+<p>あとは自動で進みます。「連携できました」と出たら完了です。画面に出る <code>https://bunri-pocket.&lt;あなたの名前&gt;.workers.dev</code> のような URL が、あなたの Bunri Pocket の場所です。URL を控えて「閉じる」を押すと、Bunri とつながっています。</p>
+<figure><img src="web-done.png" alt="連携できたことと、Bunri Pocket の URL を示す Bunri の画面"><figcaption>連携できたときの画面。灰色の所は、あなたの workers.dev のサブドメインです。</figcaption></figure>
+<p>途中で止まったときは、画面に理由が出ます。「続きから連携する」を押してください。それでも同じ理由で止まるときは、<a href="#trouble">困ったとき</a>を見てください。</p>
+<p>Cloudflare の画面では、次の 2 か所に <code>bunri-pocket</code> が増えています(写真の灰色の部分は隠してあります)。</p>
 <figure><img src="cf-workers.png" alt="Workers & Pages の一覧"><figcaption>「コンピュート」→「Workers &amp; Pages」。アプリの本体です。</figcaption></figure>
-<figure><img src="cf-r2.png" alt="R2 オブジェクトストレージの一覧"><figcaption>「ストレージとデータベース」→「R2 オブジェクトストレージ」。曲の保存場所です。</figcaption></figure></section>
+<figure><img src="cf-r2.png" alt="R2 オブジェクトストレージの一覧"><figcaption>「ストレージとデータベース」→「R2 オブジェクトストレージ」。曲の保存場所です。</figcaption></figure>
+<h3>コマンドで連携する場合</h3>
+<p>ターミナルで、<a href="#where">Bunri のフォルダ</a>に移動して実行します。<code>out</code> は、作った練習用の曲が入るフォルダの名前です。変えていなければ、このままで大丈夫です。</p>
+<pre><code>uv run bunri pocket deploy -o out</code></pre>
+<p>説明を読んで <code>y</code> を入力すると、画面から連携するときと同じ順に進みます。閲覧パスワードはターミナルで入力し(文字は画面に出ません)、URL とコードもターミナルに出ます。</p></section>
 
 <section id="send"><h2>曲を Bunri Pocket に送る</h2>
 <p><a href="#where">Bunri のフォルダ</a>で <code>make web</code> を実行して、Bunri の画面を開きます。開いたままだったときは、ページを再読み込みします。上に「Bunri Pocket 連携中」と出ていれば、つながっています。</p>
@@ -161,7 +166,7 @@ make setup</code></pre>
 <pre><code>uv run bunri pocket sync --all -o out</code></pre></section>
 
 <section id="listen"><h2>スマホで聴く</h2>
-<p>スマホのブラウザで、設置したときに出た URL を開き、閲覧パスワードでログインします。URL を忘れたときは、パソコンで <code>uv run bunri pocket deploy-status -o out</code> を実行すると出ます。</p>
+<p>スマホのブラウザで、連携したときに出た URL を開き、閲覧パスワードでログインします。URL を忘れたときは、パソコンで <code>uv run bunri pocket deploy-status -o out</code> を実行すると出ます。</p>
 <div class="phones"><figure><img src="m-login.png" alt="ログインの画面"><figcaption>ログイン。</figcaption></figure><figure><img src="m-library.png" alt="曲一覧"><figcaption>曲一覧。聴く曲を押します。</figcaption></figure><figure><img src="m-search.png" alt="曲名で探した画面"><figcaption>曲名で探せます。ひらがなでもカタカナでも見つかります。</figcaption></figure></div>
 <h3>再生する</h3>
 <div class="pair"><figure><img src="m-player.png" alt="再生の画面"><figcaption>再生の画面。</figcaption></figure>
@@ -192,12 +197,12 @@ make setup</code></pre>
 <section id="token"><h2>アップロードトークン</h2>
 <p>Bunri が Bunri Pocket に曲を送るときに使う、長い文字の鍵です。画面では「upload token」とも書かれています。</p>
 <table><tr><th></th><td><b>使う場面</b></td></tr><tr><th>閲覧パスワード</th><td>人がスマホで Bunri Pocket に入るとき</td></tr><tr><th>アップロードトークン</th><td>パソコンの Bunri が曲を送る・消すとき、閲覧パスワードを決め直すとき</td></tr></table>
-<p><b>ふだんは何もしなくて大丈夫です。</b>設置したときに、Bunri が自動で保存しています。保存先は <code>out/.pocket/config.json</code> です。中の文字が読める状態で入っているので、このフォルダを人に渡したり、共有したりしないでください。</p>
+<p><b>ふだんは何もしなくて大丈夫です。</b>連携したときに、Bunri が自動で保存しています。保存先は <code>out/.pocket/config.json</code> です。中の文字が読める状態で入っているので、このフォルダを人に渡したり、共有したりしないでください。</p>
 <h3>新しいトークンに取り替える</h3>
 <p>次のときに取り替えます。</p>
 <ul><li>トークンを人に見られたかもしれない</li><li>別のパソコンの Bunri からも送りたい</li><li>接続を解除した後、もう一度つなぎたい</li></ul>
 <p>手順は次のとおりです。</p>
-<ol><li>Bunri Pocket の「設定」で、アップロードトークンの「再発行」を押し、閲覧パスワードを入れます。前のトークンは、すぐに使えなくなります。</li><li>出てきたトークンをコピーします。<b>一度しか出ません。</b></li><li>Bunri の画面で「Bunri Pocket の設定」→「接続先を変更」を押し、Bunri Pocket の URL と新しいトークンを入れます。接続していないときは「Bunri Pocket に接続」を押します。</li></ol>
+<ol><li>Bunri Pocket の「設定」で、アップロードトークンの「再発行」を押し、閲覧パスワードを入れます。前のトークンは、すぐに使えなくなります。</li><li>出てきたトークンをコピーします。<b>一度しか出ません。</b></li><li>Bunri の画面で「Bunri Pocket の設定」→「接続先を変更」を押し、Bunri Pocket の URL と新しいトークンを入れます。接続していないときは「Bunri Pocket と連携」→「もう Bunri Pocket がある」を押します。</li></ol>
 <div class="phones"><figure><img src="m-rotate.png" alt="再発行の前にパスワードを入れる画面"><figcaption>1. パスワードを入れます。</figcaption></figure><figure><img src="m-token.png" alt="新しいトークンが表示された画面"><figcaption>2. コピーします(写真では隠しています)。</figcaption></figure></div>
 <figure class=dlg><img src="dlg-change.png" alt="Bunri の接続先を変更する画面"><figcaption>3. Bunri に入れます。ブラウザに保存を勧められたら、断ってください。</figcaption></figure>
 <p>使えるトークンは 1 つだけです。パソコンを 2 台で使うときは、同じトークンを両方に入れます。トークンは、パスワードマネージャーなどに控えておくと、次から再発行しなくて済みます。</p>
@@ -215,14 +220,14 @@ make setup</code></pre>
 
 <section id="update"><h2>更新する</h2>
 <p>更新は、今のところコマンドだけでできます。ブラウザでの許可がもう一度要ります。曲と閲覧パスワードは変わりません。</p>
-<p>この方法で更新できるのは、<code>bunri pocket deploy</code> で設置した Bunri Pocket だけです。手動で設置した場合は、<a href="https://github.com/shimabox/Bunri/blob/main/pocket/README.md">Bunri Pocket の README</a> の「設置と更新」を見てください。Bunri との接続を解除している場合は、先に<a href="#token">接続し直して</a>ください。</p>
+<p>この方法で更新できるのは、Bunri の画面の「はじめて使う」か <code>bunri pocket deploy</code> で連携した Bunri Pocket だけです。手動で設置した場合は、<a href="https://github.com/shimabox/Bunri/blob/main/pocket/README.md">Bunri Pocket の README</a> の「設置と更新」を見てください。Bunri との接続を解除している場合は、先に<a href="#token">接続し直して</a>ください。</p>
 <h3 id="update-bunri">先に、Bunri を新しくする</h3>
 <p><b>git clone で入れた場合</b>は、Bunri のフォルダで次を実行します。</p>
 <pre><code>git pull
 make setup</code></pre>
-<p><b>ZIP で入れた場合</b>は、新しい ZIP をダウンロードして展開し、<b>今までのフォルダにある <code>out</code> フォルダを、新しいフォルダの中へ移します</b>。その後、新しいフォルダに移動して <code>make setup</code> を実行します。<code>out</code> には、作った曲と Bunri Pocket の設置の記録が入っています。移さないと更新できません。前のフォルダと同じ場所に展開すると、新しいほうの名前が <code>Bunri-main 2</code> などに変わることがあるので、間違えないようにしてください。</p>
+<p><b>ZIP で入れた場合</b>は、新しい ZIP をダウンロードして展開し、<b>今までのフォルダにある <code>out</code> フォルダを、新しいフォルダの中へ移します</b>。その後、新しいフォルダに移動して <code>make setup</code> を実行します。<code>out</code> には、作った曲と、Bunri Pocket との連携の記録が入っています。移さないと更新できません。前のフォルダと同じ場所に展開すると、新しいほうの名前が <code>Bunri-main 2</code> などに変わることがあるので、間違えないようにしてください。</p>
 <h3>Bunri Pocket を更新する</h3>
-<p>同じ Bunri のフォルダで実行します。設置するときに <code>-o</code> で <code>out</code> 以外を指定した場合は、ここでも同じものを指定します。ZIP で入れた場合に移すのも、そのフォルダです。</p>
+<p>同じ Bunri のフォルダで実行します。連携するときに <code>-o</code> で <code>out</code> 以外を指定した場合は、ここでも同じものを指定します。ZIP で入れた場合に移すのも、そのフォルダです。</p>
 <pre><code>uv run bunri pocket update -o out</code></pre>
 <p>今のバージョンは、Bunri Pocket の「設定」のいちばん下に出ます。</p></section>
 
@@ -233,21 +238,22 @@ make setup</code></pre>
 <tr><th>スマホに曲が出ない</th><td>Bunri の画面で、曲が「Pocket にある」になっているか確かめます。なっていれば、Bunri Pocket の「再読み込み」を押します。</td></tr>
 <tr><th>曲を送れなくなった</th><td>トークンを再発行した後なら、新しいトークンを <a href="#token">Bunri に入れ直します</a>。</td></tr>
 <tr><th>ログインで待たされる</th><td>パスワードを続けて間違えると、最大 60 秒待ちます。</td></tr>
-<tr><th>設置で、コードの期限が切れた</th><td>同じコマンドをもう一度実行すると、新しいコードが出ます。</td></tr>
-<tr><th>設置で、パスワードの 2 回の入力が違った</th><td>何も変わっていません。同じコマンドをもう一度実行します。</td></tr>
-<tr><th>設置や更新が、途中で止まった</th><td>同じコマンドをもう一度実行すると、続きから進みます。「R2 と workers.dev が有効か確かめてから」と出たときは、先に<a href="#prepare">用意するもの</a>の 3 と 4 を確かめます。</td></tr>
+<tr><th>連携の途中で、コードの期限が切れた</th><td>Bunri の画面で「続きから連携する」を押すか、同じコマンドをもう一度実行すると、新しいコードが出ます。</td></tr>
+<tr><th>コマンドでの連携で、パスワードの 2 回の入力が違った</th><td>何も変わっていません。同じコマンドをもう一度実行します。</td></tr>
+<tr><th>連携や更新が、途中で止まった</th><td>連携は、Bunri の画面で「続きから連携する」を押すか、連携のコマンドをもう一度実行すると、続きから進みます。更新は、更新のコマンドをもう一度実行します。「R2 と workers.dev が有効か確かめてから」と出たときは、先に<a href="#prepare">用意するもの</a>の 3 と 4 を確かめます。</td></tr>
+<tr><th>連携が止まって、画面に <code>--account-id</code> と出た</th><td>Cloudflare のアカウントが複数あるときは、「続きから連携する」では進みません。止まった画面に出ているコマンドの後ろに、<code>--account-id</code> と使うアカウントの ID を付けて、Bunri のフォルダで実行します。ID は、止まった理由の下に、アカウントの名前と並んで出ています。出ていないときは、Cloudflare の「R2 オブジェクトストレージ」の画面の「アカウント詳細」で確かめます。</td></tr>
 <tr><th>今の状態を知りたい</th><td><code>uv run bunri pocket deploy-status -o out</code> で、URL とバージョンが出ます。強制終了した後に残ったログイン情報も消せます。</td></tr>
 <tr><th>閲覧パスワードを忘れた</th><td><code>uv run bunri pocket reset-password -o out</code> で決め直せます。</td></tr></table>
-<div class="note"><p><code>out/.pocket</code> には、曲を送るための鍵と設置の記録が入っています。人に渡さず、消さないでください。消すと、Bunri から更新できなくなります。</p></div></section>
+<div class="note"><p><code>out/.pocket</code> には、曲を送るための鍵と連携の記録が入っています。人に渡さず、消さないでください。消すと、Bunri から更新できなくなります。</p></div></section>
 
 <section id="quit"><h2>やめるとき</h2>
 <h3>Bunri Pocket をやめる</h3>
 <p>Cloudflare の画面で、Bunri Pocket の Worker と R2 バケットを削除します。削除は取り消せません。パソコンの Bunri を消すだけでは、Cloudflare に置いた曲は残ります。</p>
-<p>ほかのものを消さないように、先に名前と URL を確かめます。<a href="#where">Bunri のフォルダ</a>で、設置したときと同じ出力先(<code>-o</code> の後ろ)を指定して実行します。</p>
+<p>ほかのものを消さないように、先に名前と URL を確かめます。<a href="#where">Bunri のフォルダ</a>で、連携したときと同じ出力先(<code>-o</code> の後ろ)を指定して実行します。</p>
 <pre><code>uv run bunri pocket deploy-status -o out</code></pre>
-<p>「名前」と「URL」が出ます。Worker と R2 バケットは、どちらもこの「名前」で作られています。「設置: なし」と出たときは、出力先が設置したときと同じか確かめてください。</p>
-<div class="note"><p><b>「URL」が「未定」のときや、同じ名前と URL の Worker が Cloudflare の画面に見つからないときは、R2 バケットも消さずに止まってください。</b>設置したときのアカウントを開いているか確かめます。</p>
-<p>「未定」は、設置が途中で止まっているときに出ます。名前だけで判断して消さないでください。</p></div>
+<p>「名前」と「URL」が出ます。Worker と R2 バケットは、どちらもこの「名前」で作られています。「連携の記録: なし」と出たときは、出力先が連携したときと同じか確かめてください。</p>
+<div class="note"><p><b>「URL」が「未定」のときや、同じ名前と URL の Worker が Cloudflare の画面に見つからないときは、R2 バケットも消さずに止まってください。</b>連携したときの Cloudflare のアカウントを開いているか確かめます。</p>
+<p>「未定」は、連携が途中で止まっているときに出ます。名前だけで判断して消さないでください。</p></div>
 <ol><li>Cloudflare の画面で「コンピュート」→「Workers &amp; Pages」を開きます。名前と URL が、出たものと同じ Worker を削除します。</li>
 <li>Worker が見つかったのと同じアカウントで、「ストレージとデータベース」→「R2 オブジェクトストレージ」を開きます。名前が、出たものと同じバケットを開き、<b>中身が <code>tracks</code> と <code>_system</code> だけか</b>を確かめます。それが Bunri Pocket のものです。ほかのものがあれば、消さないでください。なければ、バケットを削除します。中に曲が残っていると消せないことがあります。そのときは、画面の案内に従ってください。</li></ol>
 <h3>Bunri をやめる</h3>

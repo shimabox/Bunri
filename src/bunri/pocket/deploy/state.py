@@ -40,7 +40,7 @@ class StateError(DeployError):
     def __init__(self) -> None:
         super().__init__(
             "state",
-            "設置の記録(.pocket/deploy-state.json)を読み取れません。壊れているか、通常のファイルではありません。何も変えずに止めました。",
+            "連携の記録(.pocket/deploy-state.json)を読み取れません。壊れているか、通常のファイルではありません。何も変えずに止めました。",
         )
 
 
@@ -189,7 +189,7 @@ def write_state(out_dir: Path, state: DeployState) -> DeployState:
             finally:
                 os.close(directory_fd)
     except OSError:
-        raise DeployError("state", "設置の記録を保存できませんでした。空き容量と、出力先に書き込めるかを確かめて、もう一度実行してください。") from None
+        raise DeployError("state", "連携の記録を保存できませんでした。空き容量と、出力先に書き込めるかを確かめて、もう一度実行してください。") from None
     return state
 
 

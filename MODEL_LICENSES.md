@@ -33,7 +33,7 @@ Bunri は、ほかの開発者が公開している AI モデル(音源を分離
 - 作者回答: [discussions/9](https://huggingface.co/becruily/mel-band-roformer-guitar/discussions/9)— 「generally free to use as long as it's non commercial」(基本的に非商用なら無料)という段階。必要なら明示ライセンスを追加する意向と、商用は Discord で個別相談との記載あり
 - 商用利用: 非商用のみ(作者回答ベース。正式文書なし)
 - 再配布: 不明(作者の明示なし。Bunri は同梱せず HF から直接取得)
-- Bunri 側での検証: あり。`src/bunri/separate.py` が固定 commit から取得し、ダウンロード後に SHA-256 を検証します(不一致の場合はファイルを削除してエラー)
+- Bunri 側での検証: あり。`src/bunri/separate.py` が固定 commit から取得し、ダウンロード後に SHA-256 を検証します(不一致の場合はファイルを削除してエラー)。
 
 ## ボーカル
 
@@ -53,14 +53,14 @@ Bunri は、ほかの開発者が公開している AI モデル(音源を分離
 - 商用利用: 可(MIT)
 - 再配布: 可(MIT)
 - SHA-256: checkpoint `87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e`、YAML `b958b29c8f7195f0d86bee6759a33980db675c4ecaf2fcaa80fa125828e6cd38`
-- Bunri 側での検証: あり。初回取得と既存キャッシュの両方を検証し、固定カタログからロードします
+- Bunri 側での検証: あり。初回取得と既存キャッシュの両方を検証し、固定カタログからロードします。
 
 ## htdemucs_6s(ベース / ドラム / ピアノの既定、ギター / ボーカルの代替)
 
 - モデル: Demucs v4 htdemucs_6s(Hybrid Transformer Demucs, 6 stems)
 - 利用条件: Demucs のコードは MIT。モデル(重み)の利用条件は不明
 - Bunri への同梱: なし(初回実行時にダウンロード)
-- 確認状況: 過去の issue では、当時の学習済みモデルについて「MIT License の対象外で、科学目的に限って提供している」と回答されています。ただし、この回答は htdemucs_6s の公開前のもので、このモデルにも当てはまるかは明記されていません
+- 確認状況: 過去の issue では、当時の学習済みモデルについて「MIT License の対象外で、科学目的に限って提供している」と回答されています。ただし、この回答は htdemucs_6s の公開前のもので、このモデルにも当てはまるかは明記されていません。
 
 ### 技術情報
 
@@ -69,11 +69,11 @@ Bunri は、ほかの開発者が公開している AI モデル(音源を分離
 - 作者: Meta / Facebook Research(Alexandre Défossez ほか)。
   <https://github.com/facebookresearch/demucs>
 - 配布元: 重み <https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/5c90dfd2-34c22ccb.th>、YAML <https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/htdemucs_6s.yaml>
-- ライセンス: Demucs コードは MIT。学習済み重みのライセンスは upstream で明文化されていません。[facebookresearch/demucs#327](https://github.com/facebookresearch/demucs/issues/327)でメンテナー(Alexandre Défossez)が 2022-05-23 に「The model weights are not covered by the MIT license, and are provided only for scientific purposes」(重みは MIT の対象外で、科学目的に限って提供)と回答しています(2026-08-22確認)。ただし、この回答は htdemucs(v4)公開前のもので、htdemucs_6s というこのモデルに当てはまるかは明記されていません。htdemucs_6s の学習データには MUSDB HQ のほか非公開データが含まれるとされます
+- ライセンス: Demucs コードは MIT。学習済み重みのライセンスは upstream で明文化されていません。[facebookresearch/demucs#327](https://github.com/facebookresearch/demucs/issues/327)でメンテナー(Alexandre Défossez)が 2022-05-23 に「The model weights are not covered by the MIT license, and are provided only for scientific purposes」(重みは MIT の対象外で、科学目的に限って提供)と回答しています(2026-08-22確認)。ただし、この回答は htdemucs(v4)公開前のもので、htdemucs_6s というこのモデルに当てはまるかは明記されていません。htdemucs_6s の学習データには MUSDB HQ のほか非公開データが含まれるとされます。
 - 商用利用: 不明(コードは MIT、重みは明文化なし)
 - 再配布: 不明
 - SHA-256: 重み `34c22ccb381c6f9fdbf324f04e1e2fe21aaaf293f5ded163a162697ff9a02ddd`、YAML `207405151270af8fd81c2373c25d27950916682ac91dca7884a11ce13dad6f58`
-- Bunri 側での検証: あり。初回取得と既存キャッシュの両方を検証し、固定カタログからロードします
+- Bunri 側での検証: あり。初回取得と既存キャッシュの両方を検証し、固定カタログからロードします。
 
 ## 取得経路についての補足
 

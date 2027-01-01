@@ -475,13 +475,13 @@ def deploy_command(
             bundle_dir=bundle,
         )
     if result.already:
-        ui.say(f"設置済みです: {result.url}")
+        ui.say(f"連携済みです: {result.url}")
         return
-    ui.say(f"Bunri Pocket を設置しました: {result.url}")
+    ui.say(f"Bunri Pocket と連携しました: {result.url}")
     ui.say(f"設定: {output / '.pocket' / 'config.json'}(upload token は、このファイルに平文で保存されています)")
     sync = messages.command("sync --all", output)
     ui.say(f"次の操作: `{sync}` で曲を送れます。ブラウザで上の URL を開き、閲覧パスワードで入ってください。")
-    ui.say(f"注意: {output / '.pocket'} を消すと設置の記録も消え、Bunri からは更新できなくなります。")
+    ui.say(f"注意: {output / '.pocket'} を消すと連携の記録も消え、Bunri からは更新できなくなります。")
 
 
 @app.command("update")

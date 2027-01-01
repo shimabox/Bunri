@@ -6,9 +6,15 @@ Bunri (分離, "separation") extracts a single instrument stem (guitar by defaul
 |---|---|---|
 | ![アップロード](docs/images/upload.png) | ![曲一覧](docs/images/web-ui.png) | ![練習プレイヤー](docs/images/player.png) |
 
+作った音源は、[Bunri Pocket](#pocket) を使うとスマートフォンでも聴けます。
+
+![スマートフォンで開いた Bunri Pocket。曲一覧、曲名で探す画面、音を切り替える画面、ゆっくりくり返し再生する画面](docs/images/pocket.png)
+
 音源から特定の楽器パート(まずはギター)の stem を抽出し、練習用パッケージを作るツールです。パッケージには、その楽器だけの音、その楽器を抜いた伴奏、原曲と、オフラインで再生できる HTML プレイヤーが入ります。
 
-初めての方は画面の写真つきの[取扱説明書](https://shimabox.github.io/Bunri/)をご覧ください。Bunri の入れ方からスマートフォンで聴く方法までを説明しています。
+## はじめての方へ
+
+画面の写真つきの[取扱説明書](https://shimabox.github.io/Bunri/)をご覧ください。Bunri の入れ方からスマートフォンで聴く方法までを、順番に説明しています。
 
 ## クイックスタート
 
@@ -17,8 +23,8 @@ Bunri (分離, "separation") extracts a single instrument stem (guitar by defaul
 初回だけ、先に次のものを入れておいてください。
 
 - **Mac**
-  - Xcode Command Line Tools: ターミナルで `xcode-select --install` を実行します(`git` と `make` が入ります)
-  - Homebrew: <https://brew.sh> に書かれている1行のコマンドを実行します(ffmpeg の導入に使います)
+  - Xcode Command Line Tools: ターミナルで `xcode-select --install` を実行します(`git` と `make` が入ります)。
+  - Homebrew: <https://brew.sh> に書かれている1行のコマンドを実行します(ffmpeg の導入に使います)。
 - **Linux(Ubuntu / Debian)**
 
   ```bash
@@ -52,28 +58,30 @@ make web
 
 分離後の音源などを外部へ送信するのは、利用者が `bunri pocket` コマンドか、Web 画面で Bunri Pocket へのアップロードを明示的に実行した場合だけです。送り先は利用者自身の Bunri Pocket で、送るものは次のとおりです。
 
-- 分離後の MP3 と、既定では原曲を再エンコードした MP3 を送ります。コマンドでは `--no-original` で原曲の MP3 を除外できます。Web 画面では常に原曲の MP3 も送ります
-- 送る MP3 は入力ファイルのタグを引き継がず、曲名だけを title に書きます
-- Bunri Pocket の manifest には、識別子として入力ファイルの SHA-1 が入ります
+- 分離後の MP3 と、既定では原曲を再エンコードした MP3 を送ります。コマンドでは `--no-original` で原曲の MP3 を除外できます。Web 画面では常に原曲の MP3 も送ります。
+- 送る MP3 は入力ファイルのタグを引き継がず、曲名だけを title に書きます。
+- Bunri Pocket の manifest には、識別子として入力ファイルの SHA-1 が入ります。
 
 ## 注意事項
 
-- 本ツールは現状のまま・無保証で提供されます。利用は自己責任でお願いします
-- 入力は**正当に入手し、処理する権利のある音源だけ**にしてください。私的利用として許される範囲は国・地域と入手経路によって異なります
-- 本ツールは分離した stem の公開・販売・共有を許諾するものではありません。出力物をどう扱うかの責任は利用者にあります
-- 本ツールは音源の検索・取得・配信機能を持ちません。手元のファイルを手元で処理するだけです
-- Bunri が使っているソフトや AI モデルの一部には、非商用の条件があります。そのため、**現在の Bunri は非商用利用を前提としています**。詳細は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) と [MODEL_LICENSES.md](MODEL_LICENSES.md) を参照してください
-- 初回の分離時に、分離モデル(約45MB〜、対象楽器による)がこのフォルダ内の `models/` へ自動でダウンロードされます。保存先の変更とファイルの検証は「[分離モデル](docs/cli.md#models)」、削除方法は「[アンインストール](docs/install.md#uninstall)」を参照してください
-- 分離には Apple Silicon の GPU(MPS)でも1曲あたり数分〜20分程度かかります
-- Web 画面には認証がありません。ほかの人もログインするマシンでは使わないか、使い終わったらすぐに止めてください。詳しくは「[認証がないことの注意](docs/web.md#security)」を参照してください
+- 本ツールは現状のまま・無保証で提供されます。利用は自己責任でお願いします。
+- 入力は**正当に入手し、処理する権利のある音源だけ**にしてください。私的利用として許される範囲は国・地域と入手経路によって異なります。
+- 本ツールは分離した stem の公開・販売・共有を許諾するものではありません。出力物をどう扱うかの責任は利用者にあります。
+- 本ツールは音源の検索・取得・配信機能を持ちません。手元のファイルを手元で処理するだけです。
+- Bunri が使っているソフトや AI モデルの一部には、非商用の条件があります。そのため、**現在の Bunri は非商用利用を前提としています**。詳細は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) と [MODEL_LICENSES.md](MODEL_LICENSES.md) を参照してください。
+- 初回の分離時に、分離モデル(約45MB〜、対象楽器による)がこのフォルダ内の `models/` へ自動でダウンロードされます。保存先の変更とファイルの検証は「[分離モデル](docs/cli.md#models)」、削除方法は「[アンインストール](docs/install.md#uninstall)」を参照してください。
+- 分離には Apple Silicon の GPU(MPS)でも1曲あたり数分〜20分程度かかります。
+- Web 画面には認証がありません。ほかの人もログインするマシンでは使わないか、使い終わったらすぐに止めてください。詳しくは「[認証がないことの注意](docs/web.md#security)」を参照してください。
+
+<a name="pocket"></a>
 
 ## Bunri Pocket(スマートフォンで聴く)
 
-Bunri Pocket は、スマートフォンのブラウザーで練習音源を聴くためのアプリです。利用者自身の Cloudflare アカウントで動かします。Bunri から設置と更新ができます。
+Bunri Pocket は、スマートフォンのブラウザーで練習音源を聴くためのアプリです。利用者自身の Cloudflare アカウントで動かします。連携は、Web 画面の「Bunri Pocket と連携」からできます。連携と更新はコマンドでもできます。
 
 費用は Cloudflare から利用者に請求されます。無料の枠がありますが、R2 には使いすぎを自動で止める仕組みがありません。
 
-設置の手順は[取扱説明書の「Bunri Pocket を用意する」](https://shimabox.github.io/Bunri/#install)、コマンドと条件は [docs/pocket.md](docs/pocket.md) で説明しています。
+連携の手順は[取扱説明書の「Bunri Pocket を用意する」](https://shimabox.github.io/Bunri/#install)、コマンドと条件は [docs/pocket.md](docs/pocket.md) で説明しています。
 
 ## ドキュメント
 

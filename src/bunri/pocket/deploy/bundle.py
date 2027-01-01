@@ -213,11 +213,11 @@ def _parse_manifest(root: Path, raw: bytes, wrangler_version: str, node_minimum:
 def _only(value: object, keys: Collection[str], item: str = "") -> dict[str, Any]:
     """`value` as an object without other keys; only their names are shown."""
     if not isinstance(value, dict):
-        raise BundleError(f"設置用 config の {item} が違います")
+        raise BundleError(f"連携に使う config の {item} が違います")
     extra = sorted(set(value) - set(keys))
     if extra:
         names = "、".join(plain(f"{item}.{key}" if item else key, 80) for key in extra[:5])
-        raise BundleError(f"設置用 config に、使えない項目があります({names})")
+        raise BundleError(f"連携に使う config に、使えない項目があります({names})")
     return value
 
 
@@ -246,7 +246,7 @@ def _are_routing_rules(rules: list[str]) -> bool:
 def _check_config(config: dict[str, Any], bundle: Bundle) -> None:
     def require(condition: bool, item: str) -> None:
         if not condition:
-            raise BundleError(f"設置用 config の {item} が違います")
+            raise BundleError(f"連携に使う config の {item} が違います")
 
     _only(config, _CONFIG_KEYS)
     require(config.get("name") == bundle.worker_name, "name")

@@ -51,9 +51,9 @@ def test_deploy_explains_asks_and_installs(world, terminal):
     result = run(world, "deploy", typed=TYPED)
     assert result.exit_code == 0, result.output
     for text in (
-        "Bunri Pocket を、あなたの Cloudflare アカウントに設置します。", "上限はありません", "Worker「bunri-pocket」",
+        "Bunri Pocket を、あなたの Cloudflare アカウントに設定して、連携します。", "上限はありません", "Worker「bunri-pocket」",
         "Node.js 22.19.0 以上", "約 65 MB", "約 240 MB", "npm の registry", "developers.cloudflare.com/r2/pricing",
-        "developers.cloudflare.com/workers/platform/pricing", "bunri pocket deploy-status", "設置を始めますか",
+        "developers.cloudflare.com/workers/platform/pricing", "bunri pocket deploy-status", "連携を始めますか",
         "https://dash.example.invalid/device", "ABCD-EFGH", "制限時間は 5 分", world.pocket.url,
         str(world.pocket_dir / "config.json"), "平文で保存", "ログイン情報を消しました", "bunri pocket sync",
         "更新できなくなります",
@@ -91,9 +91,9 @@ def test_working_files_that_stay_are_reported_and_stop_the_next_run(world, termi
         keep_working_files(world, patch)
         result = run(world, "deploy", typed=TYPED)
         # Installed and recorded, but not reported as a success.
-        assert result.exit_code == 1 and "Bunri Pocket を設置しました" not in result.output
+        assert result.exit_code == 1 and "Bunri Pocket と連携しました" not in result.output
         error = flat(result).split("error: ")[1]
-        assert error.startswith("Bunri Pocket の設置は終わりましたが、片付けが終わっていません。")
+        assert error.startswith("Bunri Pocket と連携できましたが、片付けが終わっていません。")
         assert KEPT in error and str(world.work_dir) in error and "bunri pocket deploy-status" in error
         assert world.state()["stage"] == "connected" and world.config() is not None and not world.login_dir.exists()
 
@@ -103,7 +103,7 @@ def test_working_files_that_stay_are_reported_and_stop_the_next_run(world, termi
             assert result.exit_code == 1 and KEPT in result.output and str(world.work_dir) in flat(result)
         assert world.cloud.commands == [] and world.work_dir.is_dir()
     result = run(world, "deploy-status")
-    assert result.exit_code == 0 and "設置: 済み" in result.output and world.pocket.url in flat(result)
+    assert result.exit_code == 0 and "連携の記録: 完了" in result.output and world.pocket.url in flat(result)
     world.assert_logged_out()
 
 
@@ -127,20 +127,20 @@ def test_deploy_again_says_so_and_does_nothing(world, terminal):
     run(world, "deploy", typed=TYPED)
     world.cloud.forget_calls()
     result = run(world, "deploy")
-    assert result.exit_code == 0 and "設置済みです" in result.output
+    assert result.exit_code == 0 and "連携済みです" in result.output
     assert world.cloud.commands == [] and world.cloud.npm_calls == []
 
 
 def test_yes_skips_only_the_first_question(world, terminal):
     result = run(world, "deploy", "--yes", typed=f"{PASSWORD}\n{PASSWORD}\n")
-    assert result.exit_code == 0 and "設置を始めますか" not in result.output
+    assert result.exit_code == 0 and "連携を始めますか" not in result.output
     assert "上限はありません" in result.output
 
 
 @pytest.mark.parametrize(
     ("typed", "text"),
     [
-        ("\n", "設置を取り消しました"),
+        ("\n", "連携を取り消しました"),
         ("y\nshort\nshort\n", "12 文字"),
         (f"y\n{PASSWORD}\n{PASSWORD}!\n", "一致しません"),
     ],
@@ -449,7 +449,7 @@ def test_update_of_a_foreign_connection_is_refused(installed):
     save_config(installed.out, PocketConfig("https://other.example.invalid", OTHER_TOKEN))
     result = run(installed, "update", typed="\n")
     assert result.exit_code == 1 and "独自ドメインですか" in result.output
-    assert "Bunri が設置した Bunri Pocket ではありません" in result.output and "最新です" not in result.output
+    assert "Bunri から設定した Bunri Pocket ではありません" in result.output and "最新です" not in result.output
 
 
 # -- deploy-status ---------------------------------------------------------------------------------
@@ -457,7 +457,7 @@ def test_update_of_a_foreign_connection_is_refused(installed):
 
 def test_status_before_an_installation_creates_nothing(world):
     result = run(world, "deploy-status")
-    assert result.exit_code == 0 and "設置: なし" in result.output
+    assert result.exit_code == 0 and "連携の記録: なし" in result.output
     assert not world.out.exists()
 
 
@@ -470,7 +470,7 @@ def test_status_of_a_finished_installation(installed, monkeypatch):
     ship(installed, monkeypatch, "0.6.0")
     result = run(installed, "deploy-status")
     assert result.exit_code == 0, result.output
-    for text in ("設置: 済み", "名前: bunri-pocket", f"URL: {installed.pocket.url}", "この Bunri が持つバージョン: 0.6.0", "稼働中のバージョン: 0.5.1", "更新: あります"):
+    for text in ("連携の記録: 完了", "名前: bunri-pocket", f"URL: {installed.pocket.url}", "この Bunri が持つバージョン: 0.6.0", "稼働中のバージョン: 0.5.1", "更新: あります"):
         assert text in result.output
     assert installed.cloud.commands == []
     # With a bundle shipped, the commands need no option.
@@ -483,11 +483,11 @@ def test_status_of_an_unfinished_installation_and_a_foreign_connection(world, te
     world.cloud.fail_next("deploy", 1)
     assert run(world, "deploy", typed=TYPED).exit_code == 1
     result = run(world, "deploy-status")
-    assert result.exit_code == 0 and "設置: 途中" in result.output and "URL: 未定" in result.output
+    assert result.exit_code == 0 and "連携の記録: 途中" in result.output and "URL: 未定" in result.output
 
     save_config(world.out, PocketConfig("https://other.example.invalid", OTHER_TOKEN))
     result = run(world, "deploy-status")
-    assert "接続先が、設置したときの URL と違います" in result.output and "稼働中のバージョン" not in result.output
+    assert "接続先が、Bunri から設定した Bunri Pocket の URL と違います" in result.output and "稼働中のバージョン" not in result.output
 
 
 # -- advice that can be followed as it is ----------------------------------------------------------------
@@ -506,16 +506,16 @@ def advised(world, command):
 
 def test_the_advice_while_installing_names_the_output_directory(elsewhere):
     result = run(elsewhere, "update")
-    assert result.exit_code == 1 and f"設置するには {advised(elsewhere, 'deploy')} を実行してください" in flat(result)
+    assert result.exit_code == 1 and f"Cloudflare に Bunri Pocket を設定するには {advised(elsewhere, 'deploy')} を実行してください" in flat(result)
     assert not elsewhere.out.exists()
     elsewhere.pocket_dir.mkdir(parents=True)
-    assert f"設置するには {advised(elsewhere, 'deploy')} を実行してください" in flat(run(elsewhere, "update"))
+    assert f"Cloudflare に Bunri Pocket を設定するには {advised(elsewhere, 'deploy')} を実行してください" in flat(run(elsewhere, "update"))
 
     elsewhere.cloud.fail_next("deploy", 1)
     result = run(elsewhere, "deploy", typed=TYPED)
     assert result.exit_code == 1
     assert f"強制終了した後: {advised(elsewhere, 'deploy-status')} を実行すると" in flat(result)
-    assert f"設置: 途中({advised(elsewhere, 'deploy')} で続きから進みます)" in flat(run(elsewhere, "deploy-status"))
+    assert f"連携の記録: 途中({advised(elsewhere, 'deploy')} で続きから進みます)" in flat(run(elsewhere, "deploy-status"))
     assert f"先に {advised(elsewhere, 'deploy')} を実行してください" in flat(run(elsewhere, "update"))
 
 
