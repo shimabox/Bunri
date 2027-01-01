@@ -12,7 +12,9 @@ Bunri (分離, "separation") extracts a single instrument stem (guitar by defaul
 
 音源から特定の楽器パート(まずはギター)の stem を抽出し、練習用パッケージを作るツールです。パッケージには、その楽器だけの音、その楽器を抜いた伴奏、原曲と、オフラインで再生できる HTML プレイヤーが入ります。
 
-初めての方は画面の写真つきの[取扱説明書](https://shimabox.github.io/Bunri/)をご覧ください。Bunri の入れ方からスマートフォンで聴く方法までを説明しています。
+## はじめての方へ
+
+画面の写真つきの[取扱説明書](https://shimabox.github.io/Bunri/)をご覧ください。Bunri の入れ方からスマートフォンで聴く方法までを、順番に説明しています。
 
 ## クイックスタート
 
